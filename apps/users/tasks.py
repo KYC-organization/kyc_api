@@ -58,3 +58,54 @@ def send_mfa_disabled_alert_email(user_id: str) -> bool:
         fail_silently=False,
     )
     return True
+
+
+@shared_task(name="apps.users.tasks.send_email_verification_email")
+def send_email_verification_email(user_id: str, raw_token: str) -> bool:
+    """Send the single-use 24-hour email verification token to a newly registered user (§7.1)."""
+    try:
+        parsed_id = uuid.UUID(user_id)
+    except ValueError:
+        return False
+
+    user = User.objects.filter(pk=parsed_id).first()
+    if user is None:
+        return False
+
+    send_mail(
+        subject="SikaID — Vérifiez votre adresse email",
+        message=(
+            "Bienvenue sur SikaID. Utilisez le jeton ci-dessous pour vérifier votre adresse "
+            f"email (valable 24 heures) :\n\n{raw_token}\n"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
+    return True
+
+
+@shared_task(name="apps.users.tasks.send_password_reset_email")
+def send_password_reset_email(user_id: str, raw_token: str) -> bool:
+    """Send the single-use 30-minute password reset token to the requesting user (§3.6)."""
+    try:
+        parsed_id = uuid.UUID(user_id)
+    except ValueError:
+        return False
+
+    user = User.objects.filter(pk=parsed_id).first()
+    if user is None:
+        return False
+
+    send_mail(
+        subject="SikaID — Réinitialisation de votre mot de passe",
+        message=(
+            "Une demande de réinitialisation de mot de passe a été effectuée pour votre compte "
+            "SikaID. Utilisez le jeton ci-dessous (valable 30 minutes) :\n\n"
+            f"{raw_token}\n"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
+    return True

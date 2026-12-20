@@ -177,6 +177,10 @@ REST_FRAMEWORK: dict[str, Any] = {
     "DEFAULT_THROTTLE_RATES": {
         "login_ip": "20/min",
         "login_email": "10/min",
+        "register_ip": "20/min",
+        "register_email": "10/min",
+        "password_reset_ip": "20/min",
+        "password_reset_email": "10/min",
     },
 }
 

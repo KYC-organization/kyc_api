@@ -89,3 +89,37 @@ class MFADisableRequestSerializer(_MFAFactorMixin):
     """Input payload for POST /api/v1/auth/mfa/disable."""
 
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
+class RegisterRequestSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/auth/register."""
+
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    first_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=150)
+    last_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=150)
+
+
+class GenericDetailResponseSerializer(serializers.Serializer):
+    """Generic anti-enumeration detail response payload."""
+
+    detail = serializers.CharField(read_only=True)
+
+
+class VerifyEmailRequestSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/auth/verify-email."""
+
+    token = serializers.CharField(write_only=True)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/auth/password-reset/request."""
+
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/auth/password-reset/confirm."""
+
+    token = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
