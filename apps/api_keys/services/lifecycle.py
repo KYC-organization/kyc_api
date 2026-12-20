@@ -606,3 +606,23 @@ def expire_due_api_keys(
                 },
             )
     return len(due_keys)
+
+
+def revoke_all_company_api_keys_in_tx(
+    company: Company,
+    actor: User,
+    now: datetime,
+) -> int:
+    """Lock (id ASC) and revoke all active API keys of a company inside an active transaction."""
+    active_keys = list(
+        APIKey.objects.select_for_update()
+        .filter(company=company, status=APIKeyStatus.ACTIVE)
+        .order_by("id")
+    )
+    for key in active_keys:
+        key.status = APIKeyStatus.REVOKED
+        key.revoked_at = now
+        key.revoked_by = actor
+        key.save(update_fields=["status", "revoked_at", "revoked_by", "updated_at"])
+    return len(active_keys)
+

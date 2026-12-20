@@ -1,0 +1,81 @@
+"""URL routes for company onboarding, invitations, team, custom roles, and governance endpoints."""
+
+from django.urls import path
+
+from apps.companies.views import (
+    CompanyCloseView,
+    CompanyInvitationListCreateView,
+    CompanyInvitationRevokeView,
+    CompanyMemberListView,
+    CompanyMemberRemoveView,
+    CompanyMemberRoleUpdateView,
+    CompanyOwnershipTransferView,
+    CompanyProfileView,
+    CompanyRoleDetailView,
+    CompanyRoleListCreateView,
+    InvitationAcceptView,
+    OnboardingApplicationCreateView,
+)
+
+urlpatterns = [
+    path(
+        "onboarding/applications",
+        OnboardingApplicationCreateView.as_view(),
+        name="onboarding-application-create",
+    ),
+    path(
+        "invitations/accept",
+        InvitationAcceptView.as_view(),
+        name="company-invitation-accept",
+    ),
+    path(
+        "companies/<uuid:company_id>",
+        CompanyProfileView.as_view(),
+        name="company-profile",
+    ),
+    path(
+        "companies/<uuid:company_id>/invitations",
+        CompanyInvitationListCreateView.as_view(),
+        name="company-invitation-list-create",
+    ),
+    path(
+        "companies/<uuid:company_id>/invitations/<uuid:invitation_id>/revoke",
+        CompanyInvitationRevokeView.as_view(),
+        name="company-invitation-revoke",
+    ),
+    path(
+        "companies/<uuid:company_id>/members",
+        CompanyMemberListView.as_view(),
+        name="company-member-list",
+    ),
+    path(
+        "companies/<uuid:company_id>/members/<uuid:membership_id>/role",
+        CompanyMemberRoleUpdateView.as_view(),
+        name="company-member-role-update",
+    ),
+    path(
+        "companies/<uuid:company_id>/members/<uuid:membership_id>",
+        CompanyMemberRemoveView.as_view(),
+        name="company-member-remove",
+    ),
+    path(
+        "companies/<uuid:company_id>/roles",
+        CompanyRoleListCreateView.as_view(),
+        name="company-role-list-create",
+    ),
+    path(
+        "companies/<uuid:company_id>/roles/<uuid:role_id>",
+        CompanyRoleDetailView.as_view(),
+        name="company-role-detail",
+    ),
+    path(
+        "companies/<uuid:company_id>/transfer-ownership",
+        CompanyOwnershipTransferView.as_view(),
+        name="company-ownership-transfer",
+    ),
+    path(
+        "companies/<uuid:company_id>/close",
+        CompanyCloseView.as_view(),
+        name="company-close",
+    ),
+]

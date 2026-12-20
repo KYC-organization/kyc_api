@@ -24,6 +24,7 @@ from apps.users.authentication import (
 from apps.users.exceptions import MFAError
 from apps.users.serializers import (
     CsrfTokenResponseSerializer,
+    GenericDetailResponseSerializer,
     LoginRequestSerializer,
     LoginResponseSerializer,
     MFAConfirmRequestSerializer,
@@ -32,6 +33,16 @@ from apps.users.serializers import (
     MFAEnrollResponseSerializer,
     MFAVerifyRequestSerializer,
     MFAVerifyResponseSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    RegisterRequestSerializer,
+    VerifyEmailRequestSerializer,
+)
+from apps.users.services.account import (
+    confirm_password_reset,
+    register_user,
+    request_password_reset,
+    verify_email_token,
 )
 from apps.users.services.auth import LoginDecision, evaluate_login_credentials
 from apps.users.services.mfa import (
@@ -49,7 +60,14 @@ from apps.users.services.preauth import (
     create_preauth_challenge,
 )
 from apps.users.services.sessions import open_authenticated_session
-from apps.users.throttles import LoginEmailRateThrottle, LoginIPRateThrottle
+from apps.users.throttles import (
+    LoginEmailRateThrottle,
+    LoginIPRateThrottle,
+    PasswordResetEmailRateThrottle,
+    PasswordResetIPRateThrottle,
+    RegisterEmailRateThrottle,
+    RegisterIPRateThrottle,
+)
 
 
 def _apply_no_store_headers(response: Response) -> Response:
@@ -417,3 +435,122 @@ class MFADisableView(_MFAAuthAPIView):
         response = Response(status=status.HTTP_204_NO_CONTENT)
         _delete_session_cookie(response)
         return _apply_no_store_headers(response)
+
+
+class RegisterView(_MFAAuthAPIView):
+    """Public throttled user registration with anti-enumeration (§7.1)."""
+
+    authentication_classes: list[type] = []
+    permission_classes = [AllowAny]
+    throttle_classes = [RegisterIPRateThrottle, RegisterEmailRateThrottle]
+
+    @extend_schema(
+        request=RegisterRequestSerializer,
+        responses={202: GenericDetailResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        """Create an unverified user (if eligible) and dispatch verification email via Celery."""
+        serializer = RegisterRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        register_user(
+            email=serializer.validated_data["email"],
+            password=serializer.validated_data["password"],
+            first_name=serializer.validated_data.get("first_name", ""),
+            last_name=serializer.validated_data.get("last_name", ""),
+            request_meta=_get_audit_request_meta(request),
+        )
+        return _apply_no_store_headers(
+            Response(
+                {
+                    "detail": (
+                        "Si cette adresse est éligible, un email de vérification a été envoyé."
+                    )
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
+        )
+
+
+class VerifyEmailView(_MFAAuthAPIView):
+    """Public endpoint consuming a single-use 24-hour EmailVerificationToken (§7.1)."""
+
+    authentication_classes: list[type] = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=VerifyEmailRequestSerializer,
+        responses={200: GenericDetailResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        """Verify email ownership from a valid single-use verification token."""
+        serializer = VerifyEmailRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        verify_email_token(
+            raw_token=serializer.validated_data["token"],
+            request_meta=_get_audit_request_meta(request),
+        )
+        return _apply_no_store_headers(
+            Response(
+                {"detail": "Votre adresse email a été vérifiée."},
+                status=status.HTTP_200_OK,
+            )
+        )
+
+
+class PasswordResetRequestView(_MFAAuthAPIView):
+    """Public throttled password reset request with anti-enumeration (§3.6)."""
+
+    authentication_classes: list[type] = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetIPRateThrottle, PasswordResetEmailRateThrottle]
+
+    @extend_schema(
+        request=PasswordResetRequestSerializer,
+        responses={202: GenericDetailResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        """Dispatch a 30-minute password reset email if the account exists and is active."""
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_password_reset(
+            email=serializer.validated_data["email"],
+            request_meta=_get_audit_request_meta(request),
+        )
+        return _apply_no_store_headers(
+            Response(
+                {
+                    "detail": (
+                        "Si un compte correspond à cette adresse, un email de réinitialisation "
+                        "a été envoyé."
+                    )
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
+        )
+
+
+class PasswordResetConfirmView(_MFAAuthAPIView):
+    """Public endpoint consuming a PasswordResetToken and rotating session_nonce (§3.6)."""
+
+    authentication_classes: list[type] = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=PasswordResetConfirmSerializer,
+        responses={200: GenericDetailResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        """Set a new password and immediately invalidate all existing sessions and challenges."""
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        confirm_password_reset(
+            raw_token=serializer.validated_data["token"],
+            new_password=serializer.validated_data["new_password"],
+            request_meta=_get_audit_request_meta(request),
+        )
+        return _apply_no_store_headers(
+            Response(
+                {"detail": "Votre mot de passe a été réinitialisé."},
+                status=status.HTTP_200_OK,
+            )
+        )

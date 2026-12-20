@@ -135,3 +135,22 @@ class MFALockedError(MFAError):
             clear_preauth_cookie=clear_preauth_cookie,
             extra={"retry_after": max(1, int(retry_after))},
         )
+
+
+class InvalidAccountTokenError(MFAError):
+    """Email verification or password reset token is invalid, revoked, used, or expired."""
+
+    status_code = 400
+    code = "INVALID_OR_EXPIRED_TOKEN"
+    detail = "Le lien est invalide ou a expiré."
+
+
+class PasswordValidationError(MFAError):
+    """Password failed Django's configured password validators."""
+
+    status_code = 400
+    code = "INVALID_PASSWORD"
+    detail = "Le mot de passe ne respecte pas la politique de sécurité."
+
+    def __init__(self, messages: list[str]) -> None:
+        super().__init__(extra={"errors": messages})
