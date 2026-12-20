@@ -4,6 +4,9 @@ from pathlib import Path
 from typing import Any
 
 import environ
+from corsheaders.defaults import default_headers
+
+from config.settings.validators import parse_api_key_peppers
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -35,6 +38,7 @@ def build_database_config(environment: environ.Env) -> dict[str, Any]:
 
 API_VERSION: str = env("SIKAID_API_VERSION", default="0.1.0")
 SECRET_KEY: str = env("DJANGO_SECRET_KEY", default="")
+SECRET_KEY_FALLBACKS: list[str] = env.list("DJANGO_SECRET_KEY_FALLBACKS", default=[])
 DEBUG: bool = False
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
@@ -44,12 +48,18 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "corsheaders",
     "rest_framework",
     "drf_spectacular",
     "apps.common",
+    "apps.users",
+    "apps.companies",
+    "apps.api_keys",
+    "apps.audit_logs",
 ]
 
 MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -83,12 +93,57 @@ DATABASES = {
     "default": build_database_config(env),
 }
 
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Sessions: 8h absolute cap, JSON-only serialization, explicit idle timeout handled in Step 6.
+SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
+SESSION_COOKIE_AGE = 28800
+SESSION_SAVE_EVERY_REQUEST = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_DOMAIN = None
+SESSION_COOKIE_SECURE = False
+
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_DOMAIN = None
+CSRF_COOKIE_SECURE = False
+CSRF_TRUSTED_ORIGINS: list[str] = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+PREAUTH_COOKIE_NAME = "sikaid_preauth"
+PREAUTH_COOKIE_PATH = "/api/v1/auth/"
+PREAUTH_COOKIE_HTTPONLY = True
+PREAUTH_COOKIE_SAMESITE = "Lax"
+PREAUTH_COOKIE_SECURE = False
+
+# CORS: never allow wildcard origins on a credentialed API.
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS: list[str] = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS: list[str] = list(
+    dict.fromkeys([*default_headers, "x-csrftoken", "content-type", "authorization"])
+)
+
+# Cryptographic settings for MFA TOTP secret storage and HMAC-SHA256 API key hashing.
+MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
+API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
+API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
+
+# Emails: SMTP by default; dev uses console and test uses locmem.
+EMAIL_BACKEND: str = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.smtp.EmailBackend",
+)
+DEFAULT_FROM_EMAIL: str = env("DEFAULT_FROM_EMAIL", default="no-reply@sikaid.tg")
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

@@ -1,17 +1,34 @@
 """Production Django settings with strict security enforcement."""
 
 from config.settings.base import *  # noqa: F403
-from config.settings.base import ALLOWED_HOSTS, SECRET_KEY, env
-from config.settings.validators import validate_production_settings
+from config.settings.base import (
+    ALLOWED_HOSTS,
+    API_KEY_ACTIVE_PEPPER_VERSION,
+    API_KEY_PEPPERS,
+    MFA_ENCRYPTION_KEY,
+    SECRET_KEY,
+    env,
+)
+from config.settings.validators import (
+    validate_production_crypto_settings,
+    validate_production_settings,
+)
 
 DEBUG = False
 
 validate_production_settings(SECRET_KEY, ALLOWED_HOSTS)
+validate_production_crypto_settings(
+    MFA_ENCRYPTION_KEY,
+    API_KEY_PEPPERS,
+    API_KEY_ACTIVE_PEPPER_VERSION,
+)
 
+CORS_ALLOW_ALL_ORIGINS = False
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+PREAUTH_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=31536000)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
