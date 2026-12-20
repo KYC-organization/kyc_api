@@ -3,6 +3,7 @@
 import pytest
 from rest_framework.test import APIClient
 
+from apps.api_keys.services.seed import seed_api_key_scopes
 from apps.companies.services.seed import seed_rbac_reference_data
 
 
@@ -24,13 +25,15 @@ def _uses_transactional_db(request: pytest.FixtureRequest) -> bool:
 
 @pytest.fixture(autouse=True)
 def ensure_rbac_reference_data_seeded(request: pytest.FixtureRequest) -> None:
-    """Seed RBAC reference data at SETUP of every transaction=True test.
+    """Seed RBAC and APIKeyScope reference data at SETUP of every transaction=True test.
 
     Django flushes database tables at the teardown of a transaction=True test.
-    Seeding at setup (in addition to the post_migrate signal receiver) guarantees
-    canonical PlatformPermissions and protected internal Roles are always available.
+    Seeding at setup (in addition to the post_migrate signal receivers) guarantees
+    canonical PlatformPermissions, protected internal Roles, and APIKeyScopes are
+    always available.
     """
     if not _uses_transactional_db(request):
         return
     request.getfixturevalue("transactional_db")
     seed_rbac_reference_data()
+    seed_api_key_scopes()
