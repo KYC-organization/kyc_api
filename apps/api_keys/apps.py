@@ -29,7 +29,11 @@ class ApiKeysConfig(AppConfig):
     label = "api_keys"
 
     def ready(self) -> None:
-        """Connect post_migrate hook to guarantee APIKeyScope reference data availability."""
+        """Connect post_migrate hook and register company closure API key revoker (§10)."""
+        from apps.api_keys.services.lifecycle import revoke_all_company_api_keys_in_tx
+        from apps.companies.services.governance import register_company_api_key_revoker
+
+        register_company_api_key_revoker(revoke_all_company_api_keys_in_tx)
         post_migrate.connect(
             _seed_api_key_scopes_after_migrate,
             sender=self,

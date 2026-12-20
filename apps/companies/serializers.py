@@ -45,3 +45,143 @@ class OnboardingApplicationResponseSerializer(serializers.Serializer):
         read_only=True,
     )
     mfa_challenge_started = serializers.BooleanField(read_only=True)
+
+
+class CompanyProfileSerializer(serializers.Serializer):
+    """Read-only tenant company profile response."""
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    slug = serializers.CharField(read_only=True)
+    country_code = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    closed_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class InvitationCreateSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/companies/{company_id}/invitations."""
+
+    email = serializers.EmailField()
+    role_id = serializers.UUIDField()
+
+
+class InvitationSummarySerializer(serializers.Serializer):
+    """Safe invitation metadata response (never exposes token_hash or raw_token)."""
+
+    id = serializers.UUIDField(read_only=True)
+    company_id = serializers.UUIDField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    role_id = serializers.UUIDField(read_only=True)
+    role_name = serializers.CharField(read_only=True)
+    role_code = serializers.CharField(read_only=True, allow_null=True)
+    status = serializers.CharField(read_only=True)
+    expires_at = serializers.DateTimeField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class InvitationAcceptSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/invitations/accept."""
+
+    token = serializers.CharField(min_length=16, max_length=256)
+
+
+class InvitationAcceptResponseSerializer(serializers.Serializer):
+    """Response payload after accepting a company invitation."""
+
+    company_id = serializers.UUIDField(read_only=True)
+    membership_id = serializers.UUIDField(read_only=True)
+    role_id = serializers.UUIDField(read_only=True)
+    role_code = serializers.CharField(read_only=True, allow_null=True)
+    reactivated = serializers.BooleanField(read_only=True)
+    session_invalidated = serializers.BooleanField(read_only=True)
+    mfa_enrollment_required = serializers.BooleanField(read_only=True)
+
+
+class MemberSummarySerializer(serializers.Serializer):
+    """Tenant company membership summary."""
+
+    id = serializers.UUIDField(read_only=True)
+    user_id = serializers.UUIDField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    role_id = serializers.UUIDField(read_only=True)
+    role_name = serializers.CharField(read_only=True)
+    role_code = serializers.CharField(read_only=True, allow_null=True)
+    status = serializers.CharField(read_only=True)
+    joined_at = serializers.DateTimeField(read_only=True)
+
+
+class MemberRoleUpdateSerializer(serializers.Serializer):
+    """Input payload for PATCH /api/v1/companies/{company_id}/members/{membership_id}/role."""
+
+    role_id = serializers.UUIDField()
+
+
+class MemberRemoveSerializer(serializers.Serializer):
+    """Optional input payload for DELETE /api/v1/companies/{company_id}/members/{membership_id}."""
+
+    reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=64)
+
+
+class RoleSummarySerializer(serializers.Serializer):
+    """Tenant role representation with its active permission codes."""
+
+    id = serializers.UUIDField(read_only=True)
+    company_id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    code = serializers.CharField(read_only=True, allow_null=True)
+    description = serializers.CharField(read_only=True)
+    is_system = serializers.BooleanField(read_only=True)
+    is_protected = serializers.BooleanField(read_only=True)
+    permissions = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
+class CustomRoleCreateSerializer(serializers.Serializer):
+    """Input payload for creating a custom tenant role."""
+
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    permissions = serializers.ListField(
+        child=serializers.CharField(max_length=128),
+        allow_empty=False,
+    )
+
+
+class CustomRoleUpdateSerializer(serializers.Serializer):
+    """Input payload for partially updating a custom tenant role."""
+
+    name = serializers.CharField(required=False, max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True)
+    permissions = serializers.ListField(
+        child=serializers.CharField(max_length=128),
+        required=False,
+        allow_empty=False,
+    )
+
+
+class OwnershipTransferSerializer(serializers.Serializer):
+    """Input payload for POST /api/v1/companies/{company_id}/transfer-ownership (§5.5)."""
+
+    target_membership_id = serializers.UUIDField()
+    downgrade_role_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class OwnershipTransferResponseSerializer(serializers.Serializer):
+    """Response payload after transferring company ownership."""
+
+    company_id = serializers.UUIDField(read_only=True)
+    new_owner_membership_id = serializers.UUIDField(read_only=True)
+    former_owner_membership_id = serializers.UUIDField(read_only=True)
+    former_owner_new_role_id = serializers.UUIDField(read_only=True)
+    target_session_invalidated = serializers.BooleanField(read_only=True)
+
+
+class CompanyCloseResponseSerializer(serializers.Serializer):
+    """Response payload after permanently closing a company (§7.2)."""
+
+    company_id = serializers.UUIDField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    removed_memberships_count = serializers.IntegerField(read_only=True)
+    revoked_invitations_count = serializers.IntegerField(read_only=True)
+    revoked_api_keys_count = serializers.IntegerField(read_only=True)
+
