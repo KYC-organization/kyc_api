@@ -66,7 +66,8 @@ def test_session_cookie_and_cors_settings_match_phase2_design() -> None:
     assert settings.CORS_ALLOW_ALL_ORIGINS is False
     assert settings.CORS_ALLOW_CREDENTIALS is True
     assert settings.MIDDLEWARE[0] == "corsheaders.middleware.CorsMiddleware"
-    assert not any("SessionTimeoutMiddleware" in item for item in settings.MIDDLEWARE)
+    auth_idx = settings.MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")
+    assert settings.MIDDLEWARE[auth_idx + 1] == "apps.users.middleware.SessionTimeoutMiddleware"
 
     lower_headers = {header.lower() for header in settings.CORS_ALLOW_HEADERS}
     assert {"x-csrftoken", "content-type", "authorization"}.issubset(lower_headers)

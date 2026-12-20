@@ -34,7 +34,10 @@ class CompaniesConfig(AppConfig):
     label = "companies"
 
     def ready(self) -> None:
-        """Connect post_migrate hook to guarantee RBAC reference data availability."""
+        """Connect post_migrate hook and wire mandatory MFA policy into apps.users."""
+        from config.auth_wiring import configure_auth_wiring
+
+        configure_auth_wiring()
         post_migrate.connect(
             _seed_rbac_after_migrate,
             sender=self,
