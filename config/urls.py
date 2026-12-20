@@ -9,6 +9,10 @@ from drf_spectacular.views import (
 
 urlpatterns = [
     path("api/v1/", include("apps.common.urls")),
+    path("api/v1/auth/", include("apps.users.urls")),
+    path("api/v1/", include("apps.companies.urls")),
+    path("api/v1/internal/", include("apps.companies.internal_urls")),
+    path("api/v1/", include("apps.api_keys.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="openapi-schema"),
     path(
         "api/docs/",

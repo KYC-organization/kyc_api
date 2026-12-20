@@ -10,9 +10,15 @@ WORKDIR /app
 RUN addgroup --system sikaid \
     && adduser --system --ingroup sikaid sikaid
 
-COPY requirements.txt ./
+ARG INSTALL_DEV=false
+
+COPY requirements.txt requirements-dev.txt ./
 RUN pip install --upgrade pip \
-    && pip install -r requirements.txt
+    && if [ "$INSTALL_DEV" = "true" ]; then \
+        pip install -r requirements-dev.txt; \
+    else \
+        pip install -r requirements.txt; \
+    fi
 
 COPY manage.py pyproject.toml ./
 COPY config ./config

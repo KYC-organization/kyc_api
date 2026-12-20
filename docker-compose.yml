@@ -6,8 +6,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-sikaid}
       POSTGRES_USER: ${POSTGRES_USER:-sikaid}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SIKAID_PROVISION_TEST_ROLE: ${SIKAID_PROVISION_TEST_ROLE:-false}
+      SIKAID_MIGRATOR_PASSWORD: ${SIKAID_MIGRATOR_PASSWORD:-}
+      SIKAID_APP_PASSWORD: ${SIKAID_APP_PASSWORD:-}
+      SIKAID_TEST_PASSWORD: ${SIKAID_TEST_PASSWORD:-}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres/sql:/opt/sikaid/sql:ro
     networks:
       - sikaid_internal
     healthcheck:
@@ -34,6 +40,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        INSTALL_DEV: "true"
     restart: unless-stopped
     env_file:
       - .env
@@ -42,6 +50,7 @@ services:
       # Bind only to loopback on the host machine.
       - "127.0.0.1:8000:8000"
     volumes:
+      - .:/app
       - private_storage:/app/private_storage
     depends_on:
       db:
@@ -60,6 +69,7 @@ services:
       - .env
     command: ["celery", "-A", "config", "worker", "--loglevel=info"]
     volumes:
+      - .:/app
       - private_storage:/app/private_storage
     depends_on:
       db:
