@@ -1,0 +1,195 @@
+"""Idempotent RBAC reference data seeding for PlatformPermission and internal roles."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from django.apps import apps as django_apps
+from django.db import DEFAULT_DB_ALIAS
+
+
+@dataclass(frozen=True)
+class PermissionSpec:
+    """Declarative specification of a canonical PlatformPermission."""
+
+    code: str
+    name: str
+    scope: str
+    is_owner_exclusive: bool = False
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class InternalRoleSpec:
+    """Declarative specification of a protected SikaID internal Role."""
+
+    code: str
+    name: str
+    description: str
+    permission_codes: tuple[str, ...]
+
+
+TENANT_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
+    PermissionSpec("company.read", "Read company profile", "tenant"),
+    PermissionSpec(
+        "company.applications.manage",
+        "Manage company applications",
+        "tenant",
+    ),
+    PermissionSpec(
+        "company.transfer_ownership",
+        "Transfer company ownership",
+        "tenant",
+        is_owner_exclusive=True,
+    ),
+    PermissionSpec(
+        "company.close",
+        "Close company account",
+        "tenant",
+        is_owner_exclusive=True,
+    ),
+    PermissionSpec("members.read", "Read company members", "tenant"),
+    PermissionSpec("members.manage", "Manage company members", "tenant"),
+    PermissionSpec(
+        "members.assign_admin",
+        "Assign or revoke Admin role",
+        "tenant",
+        is_owner_exclusive=True,
+    ),
+    PermissionSpec(
+        "members.manage_owners",
+        "Manage company Owners",
+        "tenant",
+        is_owner_exclusive=True,
+    ),
+    PermissionSpec("roles.read", "Read tenant roles", "tenant"),
+    PermissionSpec("roles.manage", "Manage custom tenant roles", "tenant"),
+    PermissionSpec("api_keys.read", "Read API keys", "tenant"),
+    PermissionSpec("api_keys.manage", "Create, rotate, and revoke API keys", "tenant"),
+    PermissionSpec("audit_logs.read", "Read tenant audit logs", "tenant"),
+)
+
+INTERNAL_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
+    PermissionSpec("internal.companies.read", "Read all client companies", "internal"),
+    PermissionSpec(
+        "internal.companies.validate_onboarding",
+        "Validate company onboarding to sandbox",
+        "internal",
+    ),
+    PermissionSpec(
+        "internal.companies.approve_production",
+        "Approve company production upgrade",
+        "internal",
+    ),
+    PermissionSpec(
+        "internal.companies.manage_status",
+        "Suspend, reactivate, or close companies",
+        "internal",
+    ),
+    PermissionSpec("internal.staff.manage", "Manage SikaID internal staff roles", "internal"),
+    PermissionSpec("internal.audit.read", "Read platform audit logs", "internal"),
+    PermissionSpec("internal.support.read", "Read support diagnostics", "internal"),
+)
+
+ALL_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
+    *TENANT_PERMISSION_SPECS,
+    *INTERNAL_PERMISSION_SPECS,
+)
+
+INTERNAL_ROLE_SPECS: tuple[InternalRoleSpec, ...] = (
+    InternalRoleSpec(
+        code="internal_super_admin",
+        name="Internal Super Admin",
+        description="Full internal governance including internal staff management.",
+        permission_codes=tuple(spec.code for spec in INTERNAL_PERMISSION_SPECS),
+    ),
+    InternalRoleSpec(
+        code="internal_compliance_reviewer",
+        name="Internal Compliance Reviewer",
+        description="Reviews onboarding and production KYB applications and audit trails.",
+        permission_codes=(
+            "internal.companies.read",
+            "internal.companies.validate_onboarding",
+            "internal.companies.approve_production",
+            "internal.audit.read",
+        ),
+    ),
+    InternalRoleSpec(
+        code="internal_support",
+        name="Internal Support",
+        description="Read-only internal support access across companies and audit logs.",
+        permission_codes=(
+            "internal.companies.read",
+            "internal.audit.read",
+            "internal.support.read",
+        ),
+    ),
+)
+
+
+def _seed_permissions(permission_model: Any, using: str) -> dict[str, Any]:
+    """Upsert all canonical tenant and internal PlatformPermission rows."""
+    permissions_by_code: dict[str, Any] = {}
+    for spec in ALL_PERMISSION_SPECS:
+        permission, _ = permission_model.objects.using(using).update_or_create(
+            code=spec.code,
+            defaults={
+                "name": spec.name,
+                "description": spec.description,
+                "scope": spec.scope,
+                "is_owner_exclusive": spec.is_owner_exclusive,
+                "is_active": True,
+            },
+        )
+        permissions_by_code[spec.code] = permission
+    return permissions_by_code
+
+
+def _seed_internal_roles(
+    role_model: Any,
+    role_permission_model: Any,
+    permissions_by_code: dict[str, Any],
+    using: str,
+) -> None:
+    """Upsert the three protected internal roles and their exact RolePermission sets."""
+    for role_spec in INTERNAL_ROLE_SPECS:
+        role, _ = role_model.objects.using(using).update_or_create(
+            company=None,
+            code=role_spec.code,
+            defaults={
+                "scope": "internal",
+                "name": role_spec.name,
+                "description": role_spec.description,
+                "is_system": True,
+                "is_protected": True,
+            },
+        )
+        expected_permission_ids = []
+        for perm_code in role_spec.permission_codes:
+            permission = permissions_by_code[perm_code]
+            expected_permission_ids.append(permission.id)
+            role_permission_model.objects.using(using).update_or_create(
+                role=role,
+                permission=permission,
+                defaults={"scope": "internal"},
+            )
+        role_permission_model.objects.using(using).filter(role=role).exclude(
+            permission_id__in=expected_permission_ids
+        ).delete()
+
+
+def seed_rbac_reference_data(
+    apps_registry: Any = None,
+    using: str = DEFAULT_DB_ALIAS,
+) -> None:
+    """Idempotently seed canonical PlatformPermissions and protected internal Roles.
+
+    Tenant per-company system roles (owner, admin, analyst, viewer) are intentionally
+    NOT created here; they are provisioned per company during onboarding (Step 7).
+    """
+    registry = apps_registry or django_apps
+    permission_model = registry.get_model("companies", "PlatformPermission")
+    role_model = registry.get_model("companies", "Role")
+    role_permission_model = registry.get_model("companies", "RolePermission")
+
+    permissions_by_code = _seed_permissions(permission_model, using)
+    _seed_internal_roles(role_model, role_permission_model, permissions_by_code, using)
