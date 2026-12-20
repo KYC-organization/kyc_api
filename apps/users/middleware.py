@@ -162,6 +162,10 @@ class SessionTimeoutMiddleware:
         request.session.set_expiry(max(1, remaining_seconds))
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        if _is_api_key_request(request):
+            request._skip_idle_touch = True  # type: ignore[attr-defined]
+            return self.get_response(request)
+
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return self.get_response(request)
