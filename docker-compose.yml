@@ -34,6 +34,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        INSTALL_DEV: "true"
     restart: unless-stopped
     env_file:
       - .env
@@ -42,6 +44,7 @@ services:
       # Bind only to loopback on the host machine.
       - "127.0.0.1:8000:8000"
     volumes:
+      - .:/app
       - private_storage:/app/private_storage
     depends_on:
       db:
@@ -60,6 +63,7 @@ services:
       - .env
     command: ["celery", "-A", "config", "worker", "--loglevel=info"]
     volumes:
+      - .:/app
       - private_storage:/app/private_storage
     depends_on:
       db:

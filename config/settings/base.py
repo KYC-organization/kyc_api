@@ -93,6 +93,8 @@ DATABASES = {
     "default": build_database_config(env),
 }
 
+AUTH_USER_MODEL = "users.User"
+
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",

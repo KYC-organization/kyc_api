@@ -72,13 +72,13 @@ def test_session_cookie_and_cors_settings_match_phase2_design() -> None:
     assert {"x-csrftoken", "content-type", "authorization"}.issubset(lower_headers)
 
 
-def test_phase2_skeleton_apps_are_registered_without_custom_user_model_yet() -> None:
-    """Empty Phase 2 apps load cleanly while AUTH_USER_MODEL waits for Step 2."""
+def test_phase2_apps_are_registered_with_custom_user_model() -> None:
+    """Phase 2 apps load cleanly and AUTH_USER_MODEL points to users.User."""
     for label in ("common", "users", "companies", "api_keys", "audit_logs"):
         app_config = apps.get_app_config(label)
         assert app_config.name == f"apps.{label}"
 
-    assert settings.AUTH_USER_MODEL == "auth.User"
+    assert settings.AUTH_USER_MODEL == "users.User"
 
 
 def test_mfa_and_totp_dependencies_are_functional() -> None:
