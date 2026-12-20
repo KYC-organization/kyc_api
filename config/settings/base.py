@@ -200,6 +200,12 @@ CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT: int = env.int("CELERY_TASK_TIME_LIMIT", default=300)
+CELERY_BEAT_SCHEDULE: dict[str, Any] = {
+    "purge-expired-consumed-mfa-challenges": {
+        "task": "apps.users.tasks.purge_expired_consumed_mfa_challenges",
+        "schedule": 3600.0,
+    },
+}
 
 LOGGING = {
     "version": 1,

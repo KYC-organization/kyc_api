@@ -1,5 +1,7 @@
 """Shared pytest fixtures for the SikaID test suite."""
 
+from collections.abc import Iterator
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -37,3 +39,14 @@ def ensure_rbac_reference_data_seeded(request: pytest.FixtureRequest) -> None:
     request.getfixturevalue("transactional_db")
     seed_rbac_reference_data()
     seed_api_key_scopes()
+
+
+@pytest.fixture(autouse=True)
+def flush_preauth_redis_db() -> Iterator[None]:
+    """Clear the dedicated pre-auth Redis database (/2) before and after every test."""
+    from apps.users.services.preauth import get_preauth_redis_client
+
+    client = get_preauth_redis_client()
+    client.flushdb()
+    yield
+    client.flushdb()
