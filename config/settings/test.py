@@ -29,6 +29,9 @@ API_KEY_ACTIVE_PEPPER_VERSION = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 
+# Dedicated sikaid_app connection URL used by PostgreSQL least-privilege tests.
+TEST_APP_DATABASE_URL: str = env("TEST_APP_DATABASE_URL", default="")
+
 # Use PostgreSQL when DATABASE_URL is provided (CI/Docker); fallback to in-memory SQLite locally.
 if not env("DATABASE_URL", default=""):
     DATABASES = {
