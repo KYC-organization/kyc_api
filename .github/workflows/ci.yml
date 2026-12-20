@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, checks, and PostgreSQL 16 test suite
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: sikaid
+          POSTGRES_USER: sikaid
+          POSTGRES_PASSWORD: ci_dummy_postgres_admin_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sikaid -d sikaid"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Dummy CI-only values; never use real credentials or production secrets here.
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DJANGO_SECRET_KEY: ci-only-dummy-django-secret-key-not-for-production-0123456789
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      API_KEY_ACTIVE_PEPPER_VERSION: "1"
+      API_KEY_PEPPERS: '{"1":"ci-only-dummy-api-key-pepper-v1-not-for-production"}'
+      POSTGRES_DB: sikaid
+      POSTGRES_USER: sikaid
+      POSTGRES_PASSWORD: ci_dummy_postgres_admin_pw
+      SIKAID_PROVISION_TEST_ROLE: "true"
+      SIKAID_MIGRATOR_PASSWORD: ci_dummy_migrator_pw
+      SIKAID_APP_PASSWORD: ci_dummy_app_pw
+      SIKAID_TEST_PASSWORD: ci_dummy_test_pw
+      MIGRATOR_DATABASE_URL: postgres://sikaid_migrator:ci_dummy_migrator_pw@127.0.0.1:5432/sikaid
+      DATABASE_URL: postgres://sikaid_test:ci_dummy_test_pw@127.0.0.1:5432/sikaid
+      TEST_APP_DATABASE_URL: postgres://sikaid_app:ci_dummy_app_pw@127.0.0.1:5432/sikaid
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+      CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/1
+      PREAUTH_REDIS_URL: redis://127.0.0.1:6379/2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Generate ephemeral Fernet key for MFA tests
+        run: |
+          FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          echo "::add-mask::$FERNET_KEY"
+          echo "MFA_ENCRYPTION_KEY=$FERNET_KEY" >> "$GITHUB_ENV"
+
+      - name: Provision PostgreSQL 16 roles (migrator, app, test, and template1)
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          psql -h 127.0.0.1 -p 5432 -q -v ON_ERROR_STOP=1 \
+            --username "$POSTGRES_USER" \
+            --dbname "$POSTGRES_DB" \
+            -v db_name="$POSTGRES_DB" \
+            -v migrator_password="$SIKAID_MIGRATOR_PASSWORD" \
+            -v app_password="$SIKAID_APP_PASSWORD" \
+            -v provision_test_role="$SIKAID_PROVISION_TEST_ROLE" \
+            -v test_password="$SIKAID_TEST_PASSWORD" \
+            -f docker/postgres/sql/provision_roles.sql
+          psql -h 127.0.0.1 -p 5432 -q -v ON_ERROR_STOP=1 \
+            --username "$POSTGRES_USER" \
+            --dbname template1 \
+            -f docker/postgres/sql/provision_test_template.sql
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run Django system check
+        env:
+          DATABASE_URL: ${{ env.MIGRATOR_DATABASE_URL }}
+        run: python manage.py check
+
+      - name: Check for missing migrations
+        env:
+          DATABASE_URL: ${{ env.MIGRATOR_DATABASE_URL }}
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run pytest suite on PostgreSQL 16 and Redis 7
+        run: pytest
