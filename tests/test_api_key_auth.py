@@ -163,31 +163,40 @@ def _clear_cache():
 def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
     """Valid sandbox & live keys return exact /me metadata, zero Set-Cookie, and no secret leak."""
     company, owner, _ = _create_company_and_owner("B2B Valid Corp", status=CompanyStatus.ACTIVE)
-    sandbox_key, sandbox_raw = _make_key(
-        company,
-        owner,
-        environment=APIKeyEnvironment.SANDBOX,
-        scopes=["api_key:whoami", "verifications:read"],
-    )
-    live_key, live_raw = _make_key(
-        company,
-        owner,
-        environment=APIKeyEnvironment.LIVE,
-        scopes=["api_key:whoami"],
-    )
+    peppers_v1 = {
+        1: "test-self-contained-api-key-pepper-v1-value",
+    }
+    peppers_v1_and_v2 = {
+        1: "test-self-contained-api-key-pepper-v1-value",
+        2: "test-self-contained-api-key-pepper-v2-rotated",
+    }
 
     client = APIClient()
-    with caplog.at_level(logging.DEBUG):
-        resp_sb = client.get(
-            "/api/v1/api-keys/me",
-            HTTP_AUTHORIZATION=f"Api-Key {sandbox_raw}",
-            REMOTE_ADDR="198.51.100.10",
+    with override_settings(API_KEY_PEPPERS=peppers_v1, API_KEY_ACTIVE_PEPPER_VERSION=1):
+        sandbox_key, sandbox_raw = _make_key(
+            company,
+            owner,
+            environment=APIKeyEnvironment.SANDBOX,
+            scopes=["api_key:whoami", "verifications:read"],
         )
-        resp_live = client.get(
-            "/api/v1/api-keys/me",
-            HTTP_AUTHORIZATION=f"Api-Key {live_raw}",
-            REMOTE_ADDR="198.51.100.11",
+        live_key, live_raw = _make_key(
+            company,
+            owner,
+            environment=APIKeyEnvironment.LIVE,
+            scopes=["api_key:whoami"],
         )
+
+        with caplog.at_level(logging.DEBUG):
+            resp_sb = client.get(
+                "/api/v1/api-keys/me",
+                HTTP_AUTHORIZATION=f"Api-Key {sandbox_raw}",
+                REMOTE_ADDR="198.51.100.10",
+            )
+            resp_live = client.get(
+                "/api/v1/api-keys/me",
+                HTTP_AUTHORIZATION=f"Api-Key {live_raw}",
+                REMOTE_ADDR="198.51.100.11",
+            )
 
     assert resp_sb.status_code == 200
     assert "Set-Cookie" not in resp_sb
@@ -213,26 +222,39 @@ def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
     assert resp_live.json()["environment"] == "live"
     assert "Set-Cookie" not in resp_live
 
-    # Key created under pepper_version=1 continues working after active pepper rotates to v2.
+    # Key created under pepper_version=1 continues working after active pepper rotates to v2,
+    # and a newly created v2 key also authenticates cleanly.
     with override_settings(
-        API_KEY_PEPPERS={
-            1: "test-only-api-key-pepper-v1-do-not-use-in-production",
-            2: "test-only-api-key-pepper-v2-rotated-for-test",
-        },
+        API_KEY_PEPPERS=peppers_v1_and_v2,
         API_KEY_ACTIVE_PEPPER_VERSION=2,
     ):
-        rotated_resp = client.get(
-            "/api/v1/api-keys/me",
-            HTTP_AUTHORIZATION=f"Api-Key {sandbox_raw}",
-        )
-        assert rotated_resp.status_code == 200
+        with caplog.at_level(logging.DEBUG):
+            rotated_resp = client.get(
+                "/api/v1/api-keys/me",
+                HTTP_AUTHORIZATION=f"Api-Key {sandbox_raw}",
+            )
+            assert rotated_resp.status_code == 200
+            v2_key, v2_raw = _make_key(
+                company,
+                owner,
+                environment=APIKeyEnvironment.SANDBOX,
+                scopes=["api_key:whoami"],
+            )
+            assert v2_key.pepper_version == 2
+            v2_resp = client.get(
+                "/api/v1/api-keys/me",
+                HTTP_AUTHORIZATION=f"Api-Key {v2_raw}",
+            )
+            assert v2_resp.status_code == 200
 
     # Zero raw secret or key_hash leaked in logs or AuditLog.
     assert sandbox_raw not in caplog.text
     assert live_raw not in caplog.text
+    assert v2_raw not in caplog.text
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "metadata")))
     assert sandbox_raw not in audit_blob
     assert live_raw not in audit_blob
+    assert v2_raw not in audit_blob
 
 
 @pytest.mark.django_db
