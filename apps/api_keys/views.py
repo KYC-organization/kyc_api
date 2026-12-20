@@ -11,11 +11,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.api_keys.authentication import ApiKeyAuthentication
 from apps.api_keys.exceptions import APIKeyNotFoundError, APIKeyServiceError
 from apps.api_keys.models import APIKey
+from apps.api_keys.permissions import HasAPIKeyScope, IsAPIKeyAuthenticated
 from apps.api_keys.serializers import (
     APIKeyCreatedResponseSerializer,
     APIKeyCreateSerializer,
+    APIKeyMeSerializer,
     APIKeyRotateSerializer,
     APIKeySummarySerializer,
 )
@@ -232,3 +235,58 @@ class CompanyAPIKeyRevokeView(_BaseTenantAPIKeyView):
         return _apply_no_store_headers(
             Response(_serialize_api_key(revoked), status=status.HTTP_200_OK)
         )
+
+
+class BaseB2BAPIView(APIView):
+    """Base view for the disjoint machine-to-machine B2B API Key surface (§4, §8).
+
+    Reusable template for Phase 3 B2B endpoints:
+    - ApiKeyAuthentication only (zero SessionAuthentication, zero cookies, zero CSRF, zero MFA).
+    - Server-derived request.api_key and request.api_key.environment.
+    - Cache-Control: no-store on all responses.
+    """
+
+    authentication_classes = [ApiKeyAuthentication]
+    permission_classes = [IsAPIKeyAuthenticated]
+
+    def finalize_response(
+        self,
+        request: Request,
+        response: Response,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Response:
+        """Apply strict no-store headers on every B2B API response (including 401/403)."""
+        finalized = super().finalize_response(request, response, *args, **kwargs)
+        finalized["Cache-Control"] = "no-store"
+        finalized["Pragma"] = "no-cache"
+        return finalized
+
+
+class APIKeyMeView(BaseB2BAPIView):
+    """GET /api/v1/api-keys/me — inspect the authenticated B2B API key (scope api_key:whoami)."""
+
+    permission_classes = [IsAPIKeyAuthenticated, HasAPIKeyScope("api_key:whoami")]
+
+    @extend_schema(responses={200: APIKeyMeSerializer})
+    def get(self, request: Request) -> Response:
+        """Return safe API key metadata and active scopes (never raw_key or key_hash)."""
+        api_key: APIKey = request.api_key  # type: ignore[attr-defined]
+        active_scopes = sorted(
+            api_key.scope_assignments.filter(scope__is_active=True).values_list(
+                "scope__code",
+                flat=True,
+            )
+        )
+        return Response(
+            {
+                "id": str(api_key.id),
+                "prefix": api_key.prefix,
+                "environment": api_key.environment,
+                "company_id": str(api_key.company_id),
+                "scopes": active_scopes,
+                "expires_at": api_key.expires_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+

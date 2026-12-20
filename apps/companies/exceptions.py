@@ -198,3 +198,60 @@ class InvitationEmailMismatchError(CompanyError):
     code = "INVITATION_EMAIL_MISMATCH"
     detail = "Cette invitation ne correspond pas à votre adresse email."
 
+
+class InternalAccessDeniedError(CompanyError):
+    """User lacks active internal staff assignment, flag consistency, or internal permission."""
+
+    status_code = 403
+    code = "INTERNAL_ACCESS_DENIED"
+    detail = "Accès réservé au personnel interne autorisé de SikaID."
+
+
+class LastInternalSuperAdminError(CompanyError):
+    """Platform must always retain at least one active internal_super_admin (§5.3)."""
+
+    status_code = 409
+    code = "LAST_INTERNAL_SUPER_ADMIN"
+    detail = "La plateforme doit conserver au moins un internal_super_admin actif."
+
+
+class SelfInternalRoleMutationError(CompanyError):
+    """Internal staff member cannot assign, change, suspend, or revoke their own role (§5.3)."""
+
+    status_code = 403
+    code = "SELF_INTERNAL_MUTATION_FORBIDDEN"
+    detail = "Vous ne pouvez pas modifier votre propre rôle interne."
+
+
+class InternalRoleConflictError(CompanyError):
+    """Invalid state or duplicate non-revoked InternalRoleAssignment (§5.3)."""
+
+    status_code = 409
+    code = "INTERNAL_ROLE_CONFLICT"
+    detail = "L'état actuel de l'affectation interne ne permet pas cette opération."
+
+
+class InternalResourceNotFoundError(CompanyError):
+    """Targeted user, internal role, company, or application does not exist."""
+
+    status_code = 404
+    code = "INTERNAL_RESOURCE_NOT_FOUND"
+    detail = "Ressource interne introuvable."
+
+
+class ApplicationStateError(CompanyError):
+    """CompanyApplication type or status forbids the requested review action (§7.1, §7.2)."""
+
+    status_code = 409
+    code = "INVALID_APPLICATION_STATE"
+    detail = "Le type ou le statut du dossier ne permet pas cette action."
+
+
+class InvalidCompanyTransitionError(CompanyError):
+    """Requested Company status transition violates the §7.2 lifecycle state machine."""
+
+    status_code = 409
+    code = "INVALID_COMPANY_TRANSITION"
+    detail = "Cette transition de statut d'entreprise n'est pas autorisée."
+
+

@@ -51,3 +51,15 @@ class APIKeyCreatedResponseSerializer(APIKeySummarySerializer):
     """One-time creation/rotation payload exposing raw_key exactly once."""
 
     raw_key = serializers.CharField()
+
+
+class APIKeyMeSerializer(serializers.Serializer):
+    """Response payload for GET /api/v1/api-keys/me (never exposes secret or key_hash)."""
+
+    id = serializers.UUIDField()
+    prefix = serializers.CharField()
+    environment = serializers.CharField()
+    company_id = serializers.UUIDField()
+    scopes = serializers.ListField(child=serializers.CharField())
+    expires_at = serializers.DateTimeField()
+

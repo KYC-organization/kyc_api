@@ -11,10 +11,14 @@ from django.utils import timezone
 from apps.audit_logs.models import AuditAction, AuditActorType, AuditOutcome
 from apps.audit_logs.services import record_audit_event
 from apps.companies.exceptions import (
+    CompanyAlreadyClosedError,
+    InternalAccessDeniedError,
+    InternalResourceNotFoundError,
     InvalidOwnershipTransferError,
     TargetAlreadyOwnerError,
     TenantResourceNotFoundError,
 )
+from apps.companies.internal_permissions import verify_internal_access_post_lock
 from apps.companies.models import (
     Company,
     CompanyStatus,
@@ -228,6 +232,38 @@ def transfer_ownership(
     )
 
 
+def _authorize_company_closure_post_lock(
+    *,
+    locked_company: Company,
+    locked_actor: User,
+    session_hash: str | None,
+    session_mfa_verified_at: object,
+    actor_scope: str,
+) -> None:
+    """Validate Owner (tenant) or internal_super_admin (internal) closure rights post-lock."""
+    if actor_scope == RBACScope.INTERNAL:
+        assignment, _ = verify_internal_access_post_lock(
+            actor=locked_actor,
+            session_hash=session_hash,
+            session_mfa_verified_at=session_mfa_verified_at,
+            required_permission="internal.companies.manage_status",
+        )
+        if assignment.role.code != "internal_super_admin":
+            raise InternalAccessDeniedError()
+        if locked_company.status == CompanyStatus.CLOSED:
+            raise CompanyAlreadyClosedError()
+        return
+
+    verify_tenant_access_post_lock(
+        company=locked_company,
+        actor=locked_actor,
+        session_hash=session_hash,
+        session_mfa_verified_at=session_mfa_verified_at,
+        required_permission="company.close",
+        allowed_statuses=CLOSEABLE_COMPANY_STATUSES,
+    )
+
+
 def close_company(
     *,
     company_id: uuid.UUID,
@@ -237,6 +273,7 @@ def close_company(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
     api_key_revoker: CompanyAPIKeyRevoker | None = None,
+    actor_scope: str = RBACScope.TENANT,
 ) -> CompanyClosureResult:
     """Close a company permanently, removing members and revoking invites & API keys (§7.2)."""
     current_time = now or timezone.now()
@@ -244,15 +281,19 @@ def close_company(
 
     with transaction.atomic():
         # Canonical §3.7 lock order: Company -> User -> post-lock -> APIKey -> Membership/Invite.
-        locked_company = Company.objects.select_for_update().get(pk=company_id)
+        locked_company = Company.objects.select_for_update().filter(pk=company_id).first()
+        if locked_company is None:
+            if actor_scope == RBACScope.INTERNAL:
+                raise InternalResourceNotFoundError("Entreprise introuvable.")
+            raise TenantResourceNotFoundError("Entreprise introuvable.")
+
         locked_actor = User.objects.select_for_update().get(pk=actor_id)
-        verify_tenant_access_post_lock(
-            company=locked_company,
-            actor=locked_actor,
+        _authorize_company_closure_post_lock(
+            locked_company=locked_company,
+            locked_actor=locked_actor,
             session_hash=session_hash,
             session_mfa_verified_at=session_mfa_verified_at,
-            required_permission="company.close",
-            allowed_statuses=CLOSEABLE_COMPANY_STATUSES,
+            actor_scope=actor_scope,
         )
 
         # 1. Revoke all active API keys (locks APIKey id ASC inside the same transaction).
@@ -301,6 +342,7 @@ def close_company(
             target=locked_company,
             outcome=AuditOutcome.SUCCESS,
             metadata={
+                "actor_scope": actor_scope,
                 "removed_memberships_count": len(memberships),
                 "revoked_invitations_count": len(invitations),
                 "revoked_api_keys_count": revoked_api_keys_count,
