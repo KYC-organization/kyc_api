@@ -273,7 +273,8 @@ def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
     assert sandbox_mat.prefix.startswith("sk_test_")
     assert sandbox_mat.raw_key.startswith(f"{sandbox_mat.prefix}_")
     assert len(sandbox_mat.prefix) == len("sk_test_") + 12
-    assert len(sandbox_mat.raw_key.split("_")[-1]) >= 43
+    sandbox_secret = sandbox_mat.raw_key.removeprefix(f"{sandbox_mat.prefix}_")
+    assert len(sandbox_secret) >= 43
     assert live_mat.prefix.startswith("sk_live_")
     assert "[REDACTED]" in repr(sandbox_mat)
     assert sandbox_mat.raw_key not in repr(sandbox_mat)
@@ -655,9 +656,11 @@ def test_raw_api_key_never_leaks_to_logs_audit_logs_or_database(
         )
         revoke_api_key(company=company, actor=actor, api_key=rotated.new_key, now=now)
 
-    raw_secrets = [created.raw_key, rotated.raw_key]
-    for raw_secret in raw_secrets:
-        secret_suffix = raw_secret.split("_")[-1]
+    for prefix, raw_secret in (
+        (created.api_key.prefix, created.raw_key),
+        (rotated.new_key.prefix, rotated.raw_key),
+    ):
+        secret_suffix = raw_secret.removeprefix(f"{prefix}_")
         assert secret_suffix not in caplog.text
         assert secret_suffix not in repr(created)
         assert secret_suffix not in repr(rotated)
