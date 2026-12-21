@@ -1,4 +1,4 @@
-"""PostgreSQL 16 tests for apps.companies models, constraints, composite FKs, and RBAC seed."""
+"""Tests PostgreSQL 16 pour apps.companies : modèles, contraintes, FK composées et seed."""
 
 import uuid
 from datetime import timedelta
@@ -29,7 +29,7 @@ from apps.users.models import User
 
 
 def _create_user(prefix: str = "user") -> User:
-    """Create a persisted User with a unique normalized email."""
+    """Crée en base un User avec un email normalisé unique."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@example.com",
         password="ValidTestPassword123!",
@@ -37,7 +37,7 @@ def _create_user(prefix: str = "user") -> User:
 
 
 def _create_company(prefix: str = "company") -> Company:
-    """Create a persisted Company with a unique slug."""
+    """Crée en base une Company avec un slug unique."""
     suffix = uuid.uuid4().hex[:8]
     return Company.objects.create(
         name=f"Company {prefix} {suffix}",
@@ -53,7 +53,7 @@ def _create_tenant_role(
     is_system: bool = False,
     is_protected: bool = False,
 ) -> Role:
-    """Create a tenant-scoped Role belonging to the given Company."""
+    """Crée un Role de portée tenant appartenant à la Company fournie."""
     return Role.objects.create(
         company=company,
         scope=RBACScope.TENANT,
@@ -71,7 +71,7 @@ def _create_invitation(
     email: str = "invitee@example.com",
     status: str = InvitationStatus.PENDING,
 ) -> Invitation:
-    """Create an Invitation with a unique SHA-256-sized token hash."""
+    """Crée une Invitation avec un hash de jeton unique au format SHA-256."""
     return Invitation.objects.create(
         company=company,
         role=role,
@@ -83,7 +83,7 @@ def _create_invitation(
 
 
 def _assert_seeded_rbac_counts() -> None:
-    """Assert canonical PlatformPermission and protected internal Role counts."""
+    """Vérifie les effectifs canoniques de PlatformPermission et des Role internes protégés."""
     assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 13
     assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 7
     assert PlatformPermission.objects.count() == 20
@@ -92,13 +92,13 @@ def _assert_seeded_rbac_counts() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — CompanyApplication
+# §2.4 Contraintes — CompanyApplication
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_company_application_open_uniqueness_constraint() -> None:
-    """A company can have at most one open application, plus historical closed ones."""
+    """Une entreprise peut avoir au plus un dossier ouvert, plus des dossiers clos."""
     company = _create_company("app")
     CompanyApplication.objects.create(
         company=company,
@@ -121,13 +121,13 @@ def test_company_application_open_uniqueness_constraint() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — PlatformPermission
+# §2.4 Contraintes — PlatformPermission
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_platform_permission_owner_exclusive_tenant_only_constraint() -> None:
-    """Owner-exclusive permissions are allowed for tenant scope and rejected for internal scope."""
+    """Les permissions réservées Owner sont admises en portée tenant et rejetées en interne."""
     valid_perm = PlatformPermission.objects.create(
         code="custom.tenant.owner_only",
         name="Tenant owner-only permission",
@@ -147,13 +147,13 @@ def test_platform_permission_owner_exclusive_tenant_only_constraint() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — Role & RolePermission
+# §2.4 Contraintes — Role et RolePermission
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_role_scope_company_consistency_constraint() -> None:
-    """Tenant roles require a company; internal roles must have company=None."""
+    """Les rôles tenant exigent une entreprise ; les rôles internes ont company=None."""
     company = _create_company("role-scope")
     valid_tenant = _create_tenant_role(company, name="Auditor")
     assert valid_tenant.company_id == company.id
@@ -169,7 +169,7 @@ def test_role_scope_company_consistency_constraint() -> None:
 
 @pytest.mark.django_db
 def test_role_company_name_lower_uniqueness_constraint() -> None:
-    """Role names are case-insensitively unique per company, but reusable across companies."""
+    """Les noms de rôles sont uniques sans casse par entreprise, réutilisables ailleurs."""
     company_a = _create_company("name-a")
     company_b = _create_company("name-b")
     _create_tenant_role(company_a, name="Compliance Ops")
@@ -182,7 +182,7 @@ def test_role_company_name_lower_uniqueness_constraint() -> None:
 
 @pytest.mark.django_db
 def test_role_company_code_and_internal_code_uniqueness_constraints() -> None:
-    """Non-null codes are unique per company (tenant) or globally (internal); null codes repeat."""
+    """Les codes non nuls sont uniques par entreprise ou globalement ; null peut se répéter."""
     company = _create_company("codes")
     _create_tenant_role(company, name="Custom One", code=None)
     _create_tenant_role(company, name="Custom Two", code=None)
@@ -204,7 +204,7 @@ def test_role_company_code_and_internal_code_uniqueness_constraints() -> None:
 
 @pytest.mark.django_db
 def test_role_permission_unique_constraint() -> None:
-    """A RolePermission pair (role, permission) cannot be duplicated."""
+    """Une paire RolePermission (role, permission) ne peut pas être dupliquée."""
     company = _create_company("rp-uniq")
     role = _create_tenant_role(company, name="Reader")
     perm = PlatformPermission.objects.get(code="company.read")
@@ -216,13 +216,13 @@ def test_role_permission_unique_constraint() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — Membership
+# §2.4 Contraintes — Membership
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_membership_user_company_uniqueness_and_removed_at_constraint() -> None:
-    """Enforce (user, company) uniqueness and bidirectional removed_at consistency."""
+    """Impose l'unicité (user, company) et la cohérence bidirectionnelle de removed_at."""
     user = _create_user("member")
     company = _create_company("membership")
     role = _create_tenant_role(company, name="Analyst", code="analyst")
@@ -265,13 +265,13 @@ def test_membership_user_company_uniqueness_and_removed_at_constraint() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — Invitation
+# §2.4 Contraintes — Invitation
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_invitation_email_lowercase_and_pending_uniqueness_constraints() -> None:
-    """Invitation normalizes email, enforces DB lowercase, and blocks duplicate pending invites."""
+    """Invitation normalise l'email, impose minuscules en DB et bloque doublons pending."""
     company = _create_company("invite")
     role = _create_tenant_role(company, name="Viewer", code="viewer")
 
@@ -305,13 +305,13 @@ def test_invitation_email_lowercase_and_pending_uniqueness_constraints() -> None
 
 
 # ---------------------------------------------------------------------------
-# §2.4 Constraints — InternalRoleAssignment
+# §2.4 Contraintes — InternalRoleAssignment
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_internal_role_assignment_constraints() -> None:
-    """Enforce internal scope, valid status, single non-revoked assignment, and lifecycle fields."""
+    """Impose portée interne, statut valide, unicité non révoquée et champs de cycle de vie."""
     user = _create_user("staff")
     support_role = Role.objects.get(code="internal_support", company__isnull=True)
     reviewer_role = Role.objects.get(code="internal_compliance_reviewer", company__isnull=True)
@@ -374,13 +374,13 @@ def test_internal_role_assignment_constraints() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.5 Composite Foreign Keys (#1 to #5)
+# §2.5 Clés étrangères composées (#1 à #5)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_composite_fk_1_membership_role_company_isolation_and_delete_guard() -> None:
-    """FK #1 blocks cross-company/internal roles in Membership and direct Role deletion."""
+    """FK #1 bloque rôles inter-entreprises/internes en Membership et suppression de Role."""
     user = _create_user("fk1")
     company_a = _create_company("fk1-a")
     company_b = _create_company("fk1-b")
@@ -409,7 +409,7 @@ def test_composite_fk_1_membership_role_company_isolation_and_delete_guard() -> 
 
 @pytest.mark.django_db
 def test_composite_fk_2_invitation_role_company_isolation_and_delete_guard() -> None:
-    """FK #2 blocks cross-company roles in Invitation and direct Role deletion."""
+    """FK #2 bloque rôles inter-entreprises en Invitation et suppression directe de Role."""
     company_a = _create_company("fk2-a")
     company_b = _create_company("fk2-b")
     role_a = _create_tenant_role(company_a, name="Inv Role A")
@@ -432,7 +432,7 @@ def test_composite_fk_2_invitation_role_company_isolation_and_delete_guard() -> 
 
 @pytest.mark.django_db
 def test_composite_fk_3_internal_assignment_role_scope_and_mutation_guard() -> None:
-    """FK #3 blocks tenant roles in InternalRoleAssignment, deletion, and Role.scope mutation."""
+    """FK #3 bloque rôles tenant en InternalRoleAssignment, suppression et mutation de scope."""
     user = _create_user("fk3")
     company = _create_company("fk3")
     tenant_role = _create_tenant_role(company, name="Tenant Role")
@@ -460,7 +460,7 @@ def test_composite_fk_3_internal_assignment_role_scope_and_mutation_guard() -> N
 
 @pytest.mark.django_db
 def test_composite_fk_4_role_permission_role_scope_and_cascade_delete() -> None:
-    """FK #4 blocks scope mismatch and Role.scope mutation, and cascades unassigned Role delete."""
+    """FK #4 bloque incohérence/mutation de scope et propage la suppression d'un Role libre."""
     company = _create_company("fk4")
     tenant_role = _create_tenant_role(company, name="Custom Cascade")
     tenant_role_sql = _create_tenant_role(company, name="Custom SQL Cascade")
@@ -504,7 +504,7 @@ def test_composite_fk_4_role_permission_role_scope_and_cascade_delete() -> None:
 
 @pytest.mark.django_db
 def test_composite_fk_5_role_permission_permission_scope_and_delete_guard() -> None:
-    """FK #5 blocks permission/scope mismatch, permission deletion, and scope mutation."""
+    """FK #5 bloque incohérence permission/scope, suppression de permission et mutation scope."""
     company = _create_company("fk5")
     tenant_role = _create_tenant_role(company, name="Scoped Role")
     internal_perm = PlatformPermission.objects.get(code="internal.audit.read")
@@ -539,10 +539,10 @@ def test_composite_fk_5_role_permission_permission_scope_and_delete_guard() -> N
 
 @pytest.mark.django_db
 def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() -> None:
-    """Company delete without application works in ORM and ordered SQL; PROTECT blocks with app."""
+    """Supprimer Company sans dossier marche en ORM/SQL ; PROTECT bloque avec un dossier."""
     user = _create_user("co-del")
 
-    # 1. ORM delete without CompanyApplication (with Membership, Invitation, Role, RolePermission).
+    # 1. Suppression ORM sans CompanyApplication (avec Membership, Invitation, Role, RolePerm).
     company_orm = _create_company("orm-del")
     role_orm = _create_tenant_role(company_orm, name="Owner", code="owner")
     perm = PlatformPermission.objects.get(code="company.read")
@@ -553,7 +553,7 @@ def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() ->
     company_orm.delete()
     assert not Company.objects.filter(pk=company_orm.pk).exists()
 
-    # 2. Ordered raw SQL delete without CompanyApplication.
+    # 2. Suppression SQL brute ordonnée sans CompanyApplication.
     company_sql = _create_company("sql-del")
     role_sql = _create_tenant_role(company_sql, name="Owner", code="owner")
     RolePermission.objects.create(role=role_sql, permission=perm, scope=RBACScope.TENANT)
@@ -567,7 +567,7 @@ def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() ->
         cursor.execute("DELETE FROM companies_company WHERE id = %s", [company_sql.id])
     assert not Company.objects.filter(pk=company_sql.pk).exists()
 
-    # 3. Company WITH CompanyApplication is protected by on_delete=PROTECT.
+    # 3. Une Company AVEC CompanyApplication est protégée par on_delete=PROTECT.
     company_protected = _create_company("protected")
     CompanyApplication.objects.create(
         company=company_protected,
@@ -576,7 +576,7 @@ def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() ->
     with pytest.raises(ProtectedError):
         company_protected.delete()
 
-    # 4. Company WITH Verification is protected by on_delete=PROTECT (ORM + raw SQL).
+    # 4. Une Company AVEC Verification est protégée par on_delete=PROTECT (ORM + SQL brut).
     from apps.api_keys.models import APIKeyEnvironment
     from apps.verifications.models import Verification, VerificationMode
 
@@ -604,18 +604,18 @@ def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() ->
 
 
 # ---------------------------------------------------------------------------
-# §5.1, §5.3, §11 — Idempotent Seed & Survival across transaction=True tests
+# §5.1, §5.3, §11 — Seed idempotent et persistance entre tests transaction=True
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_seed_rbac_reference_data_is_idempotent_and_matches_catalog() -> None:
-    """Calling seed_rbac_reference_data twice yields identical counts and exact §5.1/§5.3 sets."""
+    """Appeler seed_rbac_reference_data deux fois donne les mêmes comptes et jeux §5.1/§5.3."""
     seed_rbac_reference_data()
     seed_rbac_reference_data()
     _assert_seeded_rbac_counts()
 
-    # Tenant per-company roles are NOT seeded globally.
+    # Les rôles tenant par entreprise ne sont PAS seedés globalement.
     assert Role.objects.filter(scope=RBACScope.TENANT).count() == 0
 
     owner_exclusive_perms = list(
@@ -663,18 +663,18 @@ def test_seed_rbac_reference_data_is_idempotent_and_matches_catalog() -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_seed_available_in_first_transactional_test() -> None:
-    """First transaction=True test sees seeded RBAC data and triggers flush at teardown."""
+    """Le 1er test transaction=True voit les données RBAC seedées et déclenche le flush."""
     _assert_seeded_rbac_counts()
     _create_company("tx-flush-1")
 
 
 @pytest.mark.django_db(transaction=True)
 def test_seed_survives_previous_transactional_test_flush() -> None:
-    """Second transaction=True test still sees seeded RBAC data after previous test's flush."""
+    """Le 2e test transaction=True voit toujours les données RBAC après le flush précédent."""
     _assert_seeded_rbac_counts()
 
 
 @pytest.mark.django_db
 def test_seed_survives_in_standard_test_after_transactional_flush() -> None:
-    """A standard django_db test immediately following transaction=True still sees seeded data."""
+    """Un test django_db standard suivant transaction=True voit toujours les données seedées."""
     _assert_seeded_rbac_counts()

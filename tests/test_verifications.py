@@ -1,4 +1,4 @@
-"""PostgreSQL 16 tests for Phase 3A verifications, private storage, validation, and audit logs."""
+"""Tests PostgreSQL 16 Phase 3A : vérifications, stockage privé, validation et audit."""
 
 import hashlib
 import io
@@ -53,7 +53,7 @@ from apps.verifications.services.verifications import (
 
 
 def _create_company(prefix: str = "verif") -> Company:
-    """Create a persisted Company with a unique slug."""
+    """Crée en base une Company avec un slug unique."""
     suffix = uuid.uuid4().hex[:8]
     return Company.objects.create(
         name=f"Company {prefix} {suffix}",
@@ -66,7 +66,7 @@ def _make_image_bytes(
     size: tuple[int, int] = (200, 140),
     color: tuple[int, int, int] = (32, 96, 160),
 ) -> bytes:
-    """Generate a valid image in memory for JPEG, PNG, or WEBP."""
+    """Génère en mémoire une image valide au format JPEG, PNG ou WEBP."""
     buf = io.BytesIO()
     img = Image.new("RGB", size, color=color)
     img.save(buf, format=fmt)
@@ -74,7 +74,7 @@ def _make_image_bytes(
 
 
 def _make_png_with_extreme_header(width: int, height: int) -> bytes:
-    """Craft a small PNG whose IHDR header declares extreme dimensions (decompression bomb)."""
+    """Fabrique un petit PNG dont l'en-tête IHDR déclare des dimensions extrêmes (bombe)."""
 
     def _chunk(chunk_type: bytes, data: bytes) -> bytes:
         crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
@@ -91,7 +91,7 @@ def _make_png_with_extreme_header(width: int, height: int) -> bytes:
 
 
 class _BoundedSpyStream:
-    """Binary stream tracking read counts and total bytes read to prove MAX+1 bounding."""
+    """Flux binaire suivant les lectures et octets lus pour prouver la borne MAX+1."""
 
     def __init__(self, total_bytes: int, fill_byte: bytes = b"A") -> None:
         self._remaining = total_bytes
@@ -114,20 +114,20 @@ class _BoundedSpyStream:
 
 
 def _list_files_under(root: Path) -> list[Path]:
-    """Return all regular files recursively under root."""
+    """Retourne récursivement tous les fichiers réguliers sous root."""
     if not root.exists():
         return []
     return [path for path in root.rglob("*") if path.is_file()]
 
 
 # ---------------------------------------------------------------------------
-# 1. PostgreSQL 16 models, constraints, index naming, and Company PROTECT
+# 1. Modèles PostgreSQL 16, contraintes, nommage d'index et PROTECT sur Company
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_verification_index_and_constraint_names_within_30_chars() -> None:
-    """All Verification and VerificationDocument index/constraint names stay <= 30 chars."""
+    """Tous les noms d'index/contraintes Verification(Document) restent <= 30 caractères."""
     for model in (Verification, VerificationDocument):
         for index in model._meta.indexes:
             assert len(index.name) <= 30, f"Index name too long: {index.name}"
@@ -137,7 +137,7 @@ def test_verification_index_and_constraint_names_within_30_chars() -> None:
 
 @pytest.mark.django_db
 def test_verification_postgresql_check_constraints_and_company_protect() -> None:
-    """PostgreSQL enforces enum, ISO country, expires_at > created_at, and Company PROTECT."""
+    """PostgreSQL impose enums, pays ISO, expires_at > created_at et PROTECT sur Company."""
     company = _create_company("ck-verif")
     now = timezone.now()
     api_key_id = uuid.uuid4()
@@ -188,7 +188,7 @@ def test_verification_postgresql_check_constraints_and_company_protect() -> None
 
 @pytest.mark.django_db
 def test_verification_document_postgresql_constraints_and_side_uniqueness() -> None:
-    """PostgreSQL enforces side, MIME, positive size, SHA-256 hex, and unique (verif, side)."""
+    """PostgreSQL impose side, MIME, taille positive, SHA-256 hex et unicité (verif, side)."""
     company = _create_company("ck-doc")
     now = timezone.now()
     verification = Verification.objects.create(
@@ -209,7 +209,7 @@ def test_verification_document_postgresql_constraints_and_side_uniqueness() -> N
         sha256=valid_sha,
     )
 
-    # Duplicate (verification, document_side) hits uq_verif_doc_verif_side.
+    # Un doublon (verification, document_side) déclenche uq_verif_doc_verif_side.
     with pytest.raises(IntegrityError) as dup_exc:
         with transaction.atomic():
             VerificationDocument.objects.create(
@@ -245,13 +245,13 @@ def test_verification_document_postgresql_constraints_and_side_uniqueness() -> N
 
 
 # ---------------------------------------------------------------------------
-# 2. Strict (company, environment) isolation
+# 2. Isolation stricte par (company, environment)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
-    """No verification or document is accessible across companies or across sandbox/live."""
+    """Aucune vérification ni document n'est accessible inter-entreprises ou sandbox/live."""
     company_a = _create_company("iso-a")
     company_b = _create_company("iso-b")
     key_a_sandbox = uuid.uuid4()
@@ -288,7 +288,7 @@ def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
             file_data=png_bytes,
         )
 
-        # Lists strictly match (company, environment).
+        # Les listes correspondent strictement à (company, environment).
         assert list(
             list_verifications_for_tenant(
                 company=company_a, environment=APIKeyEnvironment.SANDBOX
@@ -305,7 +305,7 @@ def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
             ).values_list("id", flat=True)
         ) == [verif_b_sandbox.id]
 
-        # Cross-company get / store / read fail with VerificationNotFoundError.
+        # Les opérations get / store / read inter-entreprises lèvent VerificationNotFoundError.
         with pytest.raises(VerificationNotFoundError):
             get_verification_for_tenant(
                 company=company_b,
@@ -329,7 +329,7 @@ def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
                 document_id=doc_a_sandbox.id,
             )
 
-        # Cross-environment get / store / read (same company!) fail with VerificationNotFoundError.
+        # Les opérations inter-environnements (même entreprise !) lèvent VerificationNotFoundError.
         with pytest.raises(VerificationNotFoundError):
             get_verification_for_tenant(
                 company=company_a,
@@ -353,7 +353,7 @@ def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
                 document_id=doc_a_sandbox.id,
             )
 
-        # Authorized tenant + environment reads exact un-reencoded bytes.
+        # Le couple tenant + environnement autorisé lit les octets exacts non réencodés.
         assert (
             read_verification_document_bytes(
                 company=company_a,
@@ -366,7 +366,7 @@ def test_cross_company_and_cross_environment_isolation(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Document validation: formats, bounded read, polyglots, bombs, corruption
+# 3. Validation de documents : formats, lecture bornée, polyglottes, bombes, corruption
 # ---------------------------------------------------------------------------
 
 
@@ -382,7 +382,7 @@ def test_validate_document_accepts_valid_images_without_reencoding(
     pillow_format: str,
     expected_mime: str,
 ) -> None:
-    """Valid JPEG/PNG/WebP pass validation with exact raw bytes preserved and valid SHA-256."""
+    """Des JPEG/PNG/WebP valides passent avec octets bruts préservés et SHA-256 valide."""
     raw = _make_image_bytes(pillow_format, size=(220, 150))
     validated = validate_document_input(io.BytesIO(raw))
 
@@ -394,7 +394,7 @@ def test_validate_document_accepts_valid_images_without_reencoding(
 
 
 def test_validate_document_rejects_empty_and_oversized_with_bounded_read() -> None:
-    """Empty inputs fail; oversized stream reads at most MAX + 1 bytes and rejects."""
+    """Les entrées vides échouent ; un flux trop grand lit au plus MAX + 1 octets et rejette."""
     with pytest.raises(VerificationValidationError) as empty_exc:
         validate_document_input(b"")
     assert empty_exc.value.code == "DOCUMENT_EMPTY"
@@ -415,7 +415,7 @@ def test_validate_document_rejects_empty_and_oversized_with_bounded_read() -> No
 
 
 def test_validate_document_rejects_fake_type_and_disallowed_mime() -> None:
-    """Non-image files disguised by extension/header and disallowed MIME types are rejected."""
+    """Les fichiers non-images déguisés et les types MIME interdits sont rejetés."""
     fake_payloads = [
         b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n",
         b"<html><body><script>alert(1)</script></body></html>",
@@ -427,7 +427,7 @@ def test_validate_document_rejects_fake_type_and_disallowed_mime() -> None:
             validate_document_input(payload)
         assert exc_info.value.code == "UNSUPPORTED_DOCUMENT_TYPE"
 
-    # Settings allowlist dynamically restricts permitted MIME types.
+    # La liste blanche des settings restreint dynamiquement les types MIME autorisés.
     jpeg_bytes = _make_image_bytes("JPEG")
     with override_settings(VERIFICATION_ALLOWED_CONTENT_TYPES=("image/png",)):
         with pytest.raises(VerificationValidationError) as mime_exc:
@@ -436,14 +436,14 @@ def test_validate_document_rejects_fake_type_and_disallowed_mime() -> None:
 
 
 def test_validate_document_rejects_corrupted_and_truncated_images() -> None:
-    """Truncated or corrupted streams with valid magic bytes are rejected."""
+    """Les flux tronqués ou corrompus avec magic bytes valides sont rejetés."""
     valid_png = _make_image_bytes("PNG")
     valid_jpeg = _make_image_bytes("JPEG")
 
     corrupted_payloads = [
-        valid_png[:32],  # truncated PNG missing IEND
-        b"\xff\xd8\xff\xe0" + b"\x00\x10" + b"JFIF\x00" + b"\x01" * 10,  # truncated JPEG
-        valid_jpeg[:-10],  # JPEG missing EOI
+        valid_png[:32],  # PNG tronqué sans IEND
+        b"\xff\xd8\xff\xe0" + b"\x00\x10" + b"JFIF\x00" + b"\x01" * 10,  # JPEG tronqué
+        valid_jpeg[:-10],  # JPEG sans EOI
     ]
     for payload in corrupted_payloads:
         with pytest.raises(VerificationValidationError) as exc_info:
@@ -452,7 +452,7 @@ def test_validate_document_rejects_corrupted_and_truncated_images() -> None:
 
 
 def test_validate_document_rejects_polyglot_files() -> None:
-    """Polyglot files appending HTML/ZIP/script data after valid image EOF are rejected."""
+    """Les fichiers polyglottes ajoutant HTML/ZIP/script après la fin d'image sont rejetés."""
     png_polyglot = _make_image_bytes("PNG") + b"PK\x03\x04<script>evil()</script>"
     jpeg_polyglot = _make_image_bytes("JPEG") + b"<html>polyglot</html>"
     webp_polyglot = _make_image_bytes("WEBP") + b"TRAILING_POLYGLOT_BYTES"
@@ -464,28 +464,28 @@ def test_validate_document_rejects_polyglot_files() -> None:
 
 
 def test_validate_document_rejects_extreme_header_dimensions_and_decompression_bomb() -> None:
-    """Extreme header dimensions, DecompressionBombWarning, and out-of-range dimensions fail."""
-    # 1. Extreme PNG IHDR header declaring 100,000 x 100,000 (10 billion pixels).
+    """Dimensions d'en-tête extrêmes, DecompressionBombWarning et hors bornes échouent."""
+    # 1. En-tête PNG IHDR extrême déclarant 100 000 x 100 000 (10 milliards de pixels).
     extreme_header_png = _make_png_with_extreme_header(100_000, 100_000)
     with pytest.raises(VerificationValidationError) as bomb_exc:
         validate_document_input(extreme_header_png)
     assert bomb_exc.value.code == "IMAGE_PIXEL_LIMIT_EXCEEDED"
 
-    # 2. DecompressionBombWarning zone: pixels between 1x and 2x Image.MAX_IMAGE_PIXELS.
-    # 200 x 200 = 40,000 pixels > 30,000 (warning threshold) and < 60,000 (error threshold).
+    # 2. Zone DecompressionBombWarning : pixels entre 1x et 2x Image.MAX_IMAGE_PIXELS.
+    # 200 x 200 = 40 000 pixels > 30 000 (seuil d'alerte) et < 60 000 (seuil d'erreur).
     medium_png = _make_image_bytes("PNG", size=(200, 200))
     with override_settings(VERIFICATION_MAX_IMAGE_PIXELS=30_000):
         with pytest.raises(VerificationValidationError) as warn_exc:
             validate_document_input(medium_png)
     assert warn_exc.value.code == "IMAGE_PIXEL_LIMIT_EXCEEDED"
 
-    # 3. Dimension below min_dimension (< 100 px).
+    # 3. Dimension inférieure à min_dimension (< 100 px).
     too_small_png = _make_image_bytes("PNG", size=(64, 64))
     with pytest.raises(VerificationValidationError) as min_exc:
         validate_document_input(too_small_png)
     assert min_exc.value.code == "IMAGE_DIMENSIONS_INVALID"
 
-    # 4. Dimension above max_dimension while still under max_pixels.
+    # 4. Dimension supérieure à max_dimension tout en restant sous max_pixels.
     wide_png = _make_image_bytes("PNG", size=(300, 120))
     with override_settings(VERIFICATION_MAX_IMAGE_DIMENSION=250):
         with pytest.raises(VerificationValidationError) as max_exc:
@@ -494,12 +494,12 @@ def test_validate_document_rejects_extreme_header_dimensions_and_decompression_b
 
 
 # ---------------------------------------------------------------------------
-# 4. Private storage security: path construction, anti-traversal, atomicity
+# 4. Sécurité du stockage privé : construction de chemin, anti-traversée, atomicité
 # ---------------------------------------------------------------------------
 
 
 def test_private_storage_path_construction_and_anti_traversal(tmp_path: Path) -> None:
-    """Storage key is purely server-generated; traversal and public root overlaps fail."""
+    """La clé de stockage est générée côté serveur ; traversée et recouvrement échouent."""
     company_id = uuid.uuid4()
     verification_id = uuid.uuid4()
     document_id = uuid.uuid4()
@@ -534,7 +534,7 @@ def test_private_storage_path_construction_and_anti_traversal(tmp_path: Path) ->
                 resolve_private_storage_path(bad_key)
             assert exc_info.value.code == "INVALID_STORAGE_PATH"
 
-    # PRIVATE_STORAGE_ROOT must never equal or overlap STATIC_ROOT or MEDIA_ROOT.
+    # PRIVATE_STORAGE_ROOT ne doit jamais égaler ni recouper STATIC_ROOT ou MEDIA_ROOT.
     static_dir = tmp_path / "static"
     media_dir = tmp_path / "media"
     with override_settings(STATIC_ROOT=static_dir, PRIVATE_STORAGE_ROOT=static_dir):
@@ -552,7 +552,7 @@ def test_private_storage_atomic_write_permissions_and_cleanup_on_io_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Writes use restrictive permissions and leave zero partial/temp files if replace fails."""
+    """Les écritures imposent des droits stricts et zéro fichier temporaire si replace échoue."""
     key = build_document_storage_key(
         company_id=uuid.uuid4(),
         environment=APIKeyEnvironment.LIVE,
@@ -563,7 +563,7 @@ def test_private_storage_atomic_write_permissions_and_cleanup_on_io_failure(
     payload = _make_image_bytes("PNG")
 
     with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
-        # 1. Simulate failure during os.replace -> no target and no .tmp_* leftover.
+        # 1. Simule une panne lors de os.replace -> aucune cible ni résidu .tmp_*.
         def _failing_replace(_src: object, _dst: object) -> None:
             raise OSError("Simulated atomic rename failure")
 
@@ -573,7 +573,7 @@ def test_private_storage_atomic_write_permissions_and_cleanup_on_io_failure(
         assert io_exc.value.code == "STORAGE_IO_ERROR"
         assert _list_files_under(tmp_path) == []
 
-        # 2. Restore os.replace -> atomic write succeeds with 0o600 / 0o700 permissions on POSIX.
+        # 2. Restaure os.replace -> écriture atomique réussie en 0o600 / 0o700 sous POSIX.
         monkeypatch.undo()
         written_path = write_private_document(key, payload)
         assert written_path.is_file()
@@ -587,13 +587,13 @@ def test_private_storage_atomic_write_permissions_and_cleanup_on_io_failure(
 
 
 # ---------------------------------------------------------------------------
-# 5. Service-level uq collision, orphan file cleanup, retention, AuditLog & logs
+# 5. Collision unique service, nettoyage fichier orphelin, rétention, AuditLog et logs
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_duplicate_side_collision_cleans_orphan_file_and_audits_rejection(tmp_path: Path) -> None:
-    """Uploading the same document_side twice raises 409, removes orphan file, and audits."""
+    """Envoyer deux fois le même document_side renvoie 409, nettoie l'orphelin et audite."""
     company = _create_company("dup-side")
     api_key_id = uuid.uuid4()
     front_bytes_1 = _make_image_bytes("PNG", color=(10, 20, 30))
@@ -627,7 +627,7 @@ def test_duplicate_side_collision_cleans_orphan_file_and_audits_rejection(tmp_pa
 
         assert dup_exc.value.code == "DUPLICATE_DOCUMENT_SIDE"
         assert dup_exc.value.http_status == 409
-        # Only the first document file remains on disk; second file was cleaned up.
+        # Seul le premier fichier reste sur disque ; le second a été nettoyé.
         files_on_disk = _list_files_under(tmp_path)
         assert len(files_on_disk) == 1
         assert files_on_disk[0].read_bytes() == front_bytes_1
@@ -647,7 +647,7 @@ def test_db_failure_after_disk_write_removes_orphan_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """If DB persistence fails after disk write, the private file is deleted (no orphan left)."""
+    """Si la persistance DB échoue après écriture disque, le fichier privé est supprimé."""
     company = _create_company("orphan")
     api_key_id = uuid.uuid4()
     png_bytes = _make_image_bytes("PNG")
@@ -687,7 +687,7 @@ def test_audit_logs_retention_config_and_zero_sensitive_data_leakage(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Audit logs record lifecycle events cleanly with zero PII, storage_key, or image bytes."""
+    """Les logs d'audit enregistrent le cycle de vie sans PII, storage_key ni octets image."""
     company = _create_company("audit")
     api_key_id = uuid.uuid4()
     sensitive_ext_ref = "TG-CNI-SECRET-99887766"
@@ -722,7 +722,7 @@ def test_audit_logs_retention_config_and_zero_sensitive_data_leakage(
             request_meta={"request_id": "req-phase3a-02"},
         )
 
-        # Rejected submission (invalid file) also emits sanitized verification.rejected.
+        # Une soumission rejetée (fichier invalide) émet aussi un verification.rejected assaini.
         with pytest.raises(VerificationValidationError):
             store_verification_document(
                 company=company,
@@ -734,7 +734,7 @@ def test_audit_logs_retention_config_and_zero_sensitive_data_leakage(
                 request_meta={"request_id": "req-phase3a-03"},
             )
 
-        # Rejected submission with untrusted side string does not leak side value.
+        # Une soumission rejetée avec un side non fiable ne fait pas fuiter cette valeur.
         with pytest.raises(VerificationValidationError) as side_exc:
             store_verification_document(
                 company=company,

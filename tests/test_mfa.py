@@ -1,4 +1,4 @@
-"""PostgreSQL 16 + Redis tests for Étape 6B: MFA, pre-auth challenges, lockout, anti-replay."""
+"""Tests PostgreSQL 16 + Redis (Étape 6B) : MFA, challenges pré-auth, lockout, anti-rejeu."""
 
 import json
 import logging
@@ -51,7 +51,7 @@ from apps.users.tasks import purge_expired_consumed_mfa_challenges
 
 
 def _create_user(prefix: str, *, password: str = "ValidPassword!123") -> User:
-    """Create an active verified user with a unique email."""
+    """Crée un utilisateur actif et vérifié avec un email unique."""
     user = User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@sikaid.tg",
         password=password,
@@ -61,7 +61,7 @@ def _create_user(prefix: str, *, password: str = "ValidPassword!123") -> User:
 
 
 def _create_owner_in_active_company(user: User) -> Company:
-    """Assign user as active Owner of an active company so mandatory MFA applies."""
+    """Assigne l'utilisateur comme Owner actif d'une entreprise active (MFA obligatoire)."""
     suffix = uuid.uuid4().hex[:8]
     company = Company.objects.create(
         name=f"SikaID MFA Co {suffix}",
@@ -86,14 +86,14 @@ def _create_owner_in_active_company(user: User) -> Company:
 
 
 def _totp_code_for_offset(secret: str, *, step_offset: int = 0) -> str:
-    """Generate a valid 6-digit TOTP code shifted by step_offset 30-second intervals."""
+    """Génère un code TOTP valide à 6 chiffres décalé de step_offset pas de 30 secondes."""
     now_ts = int(timezone.now().timestamp())
     target_ts = ((now_ts // MFA_TOTP_INTERVAL_SECONDS) + step_offset) * MFA_TOTP_INTERVAL_SECONDS
     return pyotp.TOTP(secret, interval=MFA_TOTP_INTERVAL_SECONDS).at(target_ts)
 
 
 def _enable_totp_for_user(user: User) -> str:
-    """Provision an enabled UserMFA with Fernet-encrypted secret and return plaintext secret."""
+    """Provisionne un UserMFA actif chiffré Fernet et retourne le secret en clair."""
     secret = generate_totp_secret()
     UserMFA.objects.create(
         user=user,
@@ -105,13 +105,13 @@ def _enable_totp_for_user(user: User) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. consume_mfa_challenge(): concurrency & targeted IntegrityError (§3.4.A)
+# 1. consume_mfa_challenge() : concurrence et IntegrityError ciblé (§3.4.A)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db(transaction=True)
 def test_consume_mfa_challenge_concurrent_double_insert_one_true_one_false() -> None:
-    """Concurrent double consume returns one True, one False, and keeps transactions intact."""
+    """Une double consommation concurrente renvoie True/False sans corrompre la transaction."""
     user = _create_user("concurrent-consume")
     challenge_hash = uuid.uuid4().hex + uuid.uuid4().hex
     now = timezone.now()
@@ -130,7 +130,7 @@ def test_consume_mfa_challenge_concurrent_double_insert_one_true_one_false() -> 
                     consumed_at=now,
                     expires_at=expires_at,
                 )
-                # Verify the PostgreSQL transaction is NOT poisoned even when consumed is False.
+                # Vérifie que la transaction PG n'est PAS avortée même si consumed vaut False.
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT 1")
                     probe = cursor.fetchone()[0]
@@ -149,7 +149,7 @@ def test_consume_mfa_challenge_concurrent_double_insert_one_true_one_false() -> 
 
 @pytest.mark.django_db(transaction=True)
 def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> None:
-    """CHECK/NOT NULL raise IntegrityError even on duplicate hash; invalid FK raises on new hash."""
+    """CHECK/NOT NULL lèvent IntegrityError même sur doublon ; FK invalide lève sur nouveau hash."""
     user = _create_user("consume-integrity")
     existing_hash = uuid.uuid4().hex + uuid.uuid4().hex
     now = timezone.now()
@@ -165,7 +165,7 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
         )
         is True
     )
-    # Normal duplicate returns False cleanly.
+    # Un doublon normal retourne False proprement.
     assert (
         consume_mfa_challenge(
             challenge_hash=existing_hash,
@@ -177,7 +177,7 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
         is False
     )
 
-    # Duplicate hash + CHECK violation (expires_at <= consumed_at) -> IntegrityError.
+    # Doublon de hash + violation CHECK (expires_at <= consumed_at) -> IntegrityError.
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             consume_mfa_challenge(
@@ -188,7 +188,7 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
                 expires_at=now,
             )
 
-    # Duplicate hash + CHECK violation (invalid purpose) -> IntegrityError.
+    # Doublon de hash + violation CHECK (purpose invalide) -> IntegrityError.
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             consume_mfa_challenge(
@@ -199,7 +199,7 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
                 expires_at=expires_at,
             )
 
-    # Duplicate hash + NOT NULL violation (purpose=None) -> IntegrityError.
+    # Doublon de hash + violation NOT NULL (purpose=None) -> IntegrityError.
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             consume_mfa_challenge(
@@ -210,7 +210,7 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
                 expires_at=expires_at,
             )
 
-    # New hash + invalid FK user_id -> IntegrityError.
+    # Nouveau hash + FK user_id invalide -> IntegrityError.
     new_hash = uuid.uuid4().hex + uuid.uuid4().hex
     ghost_user = User(id=uuid.uuid4(), email="ghost@sikaid.tg")
     with pytest.raises(IntegrityError):
@@ -225,13 +225,13 @@ def test_consume_mfa_challenge_integrity_errors_for_check_not_null_and_fk() -> N
 
 
 # ---------------------------------------------------------------------------
-# 2. Pre-auth logout concurrency, CSRF, fail-closed Redis & surface isolation
+# 2. Concurrence de logout pré-auth, CSRF, Redis fail-closed et isolation de surface
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_preauth_logout_returns_two_204_one_row_and_one_audit_log() -> None:
-    """Concurrent double pre-auth logout produces two 204s, one ConsumedMFAChallenge, one Audit."""
+    """Un double logout pré-auth concurrent renvoie deux 204, 1 challenge consommé et 1 audit."""
     cache.clear()
     user = _create_user("concurrent-preauth-logout")
     _enable_totp_for_user(user)
@@ -275,7 +275,7 @@ def test_concurrent_preauth_logout_returns_two_204_one_row_and_one_audit_log() -
 
 @pytest.mark.django_db
 def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation() -> None:
-    """Pre-auth enforces CSRF, returns 401 PREAUTH_EXPIRED, fails closed 503, and stays isolated."""
+    """Le pré-auth impose CSRF, renvoie 401 PREAUTH_EXPIRED, échoue en 503 et reste isolé."""
     cache.clear()
     owner = _create_user("preauth-isolation")
     _create_owner_in_active_company(owner)
@@ -292,11 +292,11 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
     assert login_resp.json()["next_step"] == "mfa_enrollment_required"
     raw_token = login_resp.cookies[settings.PREAUTH_COOKIE_NAME].value
 
-    # Missing CSRF header on pre-auth mfa/enroll -> 403 Forbidden.
+    # En-tête CSRF manquant sur mfa/enroll pré-auth -> 403 Forbidden.
     no_csrf_resp = csrf_client.post("/api/v1/auth/mfa/enroll")
     assert no_csrf_resp.status_code == 403
 
-    # Wrong purpose: mfa_enrollment cookie cannot access mfa/verify -> 401 PREAUTH_INVALID.
+    # Mauvais purpose : un cookie mfa_enrollment ne peut appeler mfa/verify -> 401.
     wrong_purpose_client = APIClient()
     wrong_purpose_client.cookies[settings.PREAUTH_COOKIE_NAME] = raw_token
     wrong_purpose_resp = wrong_purpose_client.post(
@@ -307,7 +307,7 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
     assert wrong_purpose_resp.status_code == 401
     assert wrong_purpose_resp.json()["code"] == "PREAUTH_INVALID"
 
-    # Surface isolation: pre-auth cookie cannot access session-only mfa/disable.
+    # Isolation de surface : un cookie pré-auth ne peut appeler mfa/disable (session).
     disable_client = APIClient()
     disable_client.cookies[settings.PREAUTH_COOKIE_NAME] = raw_token
     disable_resp = disable_client.post(
@@ -317,7 +317,7 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
     )
     assert disable_resp.status_code in (401, 403)
 
-    # Redis outage on read -> fail-closed 503 SERVICE_UNAVAILABLE.
+    # Panne Redis en lecture -> fail-closed 503 SERVICE_UNAVAILABLE.
     outage_client = APIClient()
     outage_client.cookies[settings.PREAUTH_COOKIE_NAME] = raw_token
     with patch("redis.Redis.get", side_effect=redis.ConnectionError("redis down")):
@@ -325,7 +325,7 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
     assert outage_resp.status_code == 503
     assert outage_resp.json()["code"] == "SERVICE_UNAVAILABLE"
 
-    # Expired / missing Redis key -> 401 PREAUTH_EXPIRED and cookie cleared.
+    # Clé Redis expirée ou absente -> 401 PREAUTH_EXPIRED et suppression du cookie.
     get_preauth_redis_client().delete(build_preauth_redis_key(hash_preauth_token(raw_token)))
     expired_client = APIClient()
     expired_client.cookies[settings.PREAUTH_COOKIE_NAME] = raw_token
@@ -336,7 +336,7 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
 
 
 # ---------------------------------------------------------------------------
-# 3. Complete mandatory enrollment flow, replay rejection even on Redis error
+# 3. Parcours complet d'enrôlement obligatoire et rejet de rejeu même si Redis échoue
 # ---------------------------------------------------------------------------
 
 
@@ -344,7 +344,7 @@ def test_preauth_csrf_enforcement_expired_fail_closed_503_and_surface_isolation(
 def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Full enrollment -> confirm -> verify (TOTP & recovery) with zero secrets in logs/Audit."""
+    """Enrôlement -> confirm -> verify (TOTP et secours) sans aucun secret dans logs/Audit."""
     cache.clear()
     owner = _create_user("full-enroll-owner")
     _create_owner_in_active_company(owner)
@@ -361,7 +361,7 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         assert settings.SESSION_COOKIE_NAME not in login_resp.cookies
         preauth_token = login_resp.cookies[settings.PREAUTH_COOKIE_NAME].value
 
-        # Step 1: mfa/enroll creates Fernet-encrypted pending secret and does NOT consume challenge.
+        # Étape 1 : mfa/enroll crée un secret pending chiffré Fernet sans consommer le challenge.
         enroll_resp = client.post("/api/v1/auth/mfa/enroll")
         assert enroll_resp.status_code == 200
         assert enroll_resp["Cache-Control"] == "no-store"
@@ -375,8 +375,8 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         assert totp_secret not in user_mfa.secret_encrypted
         assert decrypt_totp_secret(user_mfa.secret_encrypted) == totp_secret
 
-        # Step 2: mfa/confirm with valid TOTP activates MFA, consumes challenge, opens session.
-        # Use step_offset=-1 so we still have step_offset=0 and +1 for subsequent TOTP verify.
+        # Étape 2 : mfa/confirm avec TOTP valide active la MFA, consomme le challenge et connecte.
+        # Utilise step_offset=-1 pour garder step_offset=0 et +1 pour les vérifications suivantes.
         confirm_code = _totp_code_for_offset(totp_secret, step_offset=-1)
         confirm_resp = client.post(
             "/api/v1/auth/mfa/confirm",
@@ -401,12 +401,12 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         for rc_obj in RecoveryCode.objects.filter(user=owner):
             assert all(raw not in rc_obj.code_hash for raw in recovery_codes)
 
-        # Re-enrolling once enabled is rejected with 409 MFA_ALREADY_ENABLED.
+        # Un ré-enrôlement une fois la MFA active est rejeté avec 409 MFA_ALREADY_ENABLED.
         re_enroll_resp = client.post("/api/v1/auth/mfa/enroll")
         assert re_enroll_resp.status_code == 409
         assert re_enroll_resp.json()["code"] == "MFA_ALREADY_ENABLED"
 
-        # Step 3: Fresh login triggers mfa_verify; replay of same TOTP timestep is rejected.
+        # Étape 3 : nouvelle connexion -> mfa_verify ; rejeu du même pas TOTP rejeté.
         verify_client = APIClient()
         v_login = verify_client.post(
             "/api/v1/auth/login",
@@ -424,7 +424,7 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         assert replay_totp_resp.status_code == 401
         assert replay_totp_resp.json()["code"] == "INVALID_MFA_CODE"
 
-        # Next strictly greater timestep succeeds and opens session with mfa_verified_at.
+        # Le pas strictement supérieur réussit et ouvre la session avec mfa_verified_at.
         next_totp_code = _totp_code_for_offset(totp_secret, step_offset=0)
         verify_ok = verify_client.post(
             "/api/v1/auth/mfa/verify",
@@ -435,7 +435,7 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         assert verify_ok.json()["next_step"] == "authenticated"
         assert isinstance(verify_client.session["mfa_verified_at"], int)
 
-        # Step 4: Recovery code login works once and rejects reuse.
+        # Étape 4 : la connexion par code de secours fonctionne une fois puis rejette le rejeu.
         rec_client = APIClient()
         rec_login = rec_client.post(
             "/api/v1/auth/login",
@@ -466,7 +466,7 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
         assert rec_replay.status_code == 401
         assert rec_replay.json()["code"] == "INVALID_MFA_CODE"
 
-    # Verify zero TOTP secret, URI, recovery codes, or raw pre-auth tokens in logs or AuditLog.
+    # Vérifie l'absence totale de secret TOTP, URI, codes de secours ou jeton pré-auth.
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "outcome", "metadata")))
     sensitive_values = [totp_secret, provisioning_uri, preauth_token, *recovery_codes]
     for secret_value in sensitive_values:
@@ -476,7 +476,7 @@ def test_mandatory_mfa_enrollment_confirm_verify_recovery_and_zero_secret_leaks(
 
 @pytest.mark.django_db
 def test_replay_rejected_deterministically_even_when_redis_delete_fails() -> None:
-    """Even if redis.delete() raises RedisError, PostgreSQL ConsumedMFAChallenge blocks replay."""
+    """Même si redis.delete() lève RedisError, ConsumedMFAChallenge en PG bloque le rejeu."""
     cache.clear()
     user = _create_user("redis-delete-fail")
     secret = _enable_totp_for_user(user)
@@ -498,10 +498,10 @@ def test_replay_rejected_deterministically_even_when_redis_delete_fails() -> Non
             format="json",
         )
     assert first_resp.status_code == 200
-    # Key still exists in Redis because redis.delete() failed.
+    # La clé existe toujours dans Redis car redis.delete() a échoué.
     assert get_preauth_redis_client().get(redis_key) is not None
 
-    # Replaying the exact cookie with a fresh client MUST fail with 401 PREAUTH_ALREADY_USED.
+    # Rejouer le même cookie sur un client neuf DOIT échouer en 401 PREAUTH_ALREADY_USED.
     replay_client = APIClient()
     replay_client.cookies[settings.PREAUTH_COOKIE_NAME] = raw_token
     next_code = _totp_code_for_offset(secret, step_offset=1)
@@ -515,13 +515,13 @@ def test_replay_rejected_deterministically_even_when_redis_delete_fails() -> Non
 
 
 # ---------------------------------------------------------------------------
-# 4. Lockout policy (§3.4.B): 5 failures -> 429, no extension, reset on expiry
+# 4. Politique de verrouillage (§3.4.B) : 5 échecs -> 429, pas d'extension, reset après
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() -> None:
-    """PG lockout: 4x 401 (no consume), 5th -> 429 + consume, no extend, reset post-expiry."""
+    """Verrouillage PG : 4x 401 sans conso, 5e -> 429 + conso, pas d'extension, reset."""
     cache.clear()
     user = _create_user("lockout-user")
     secret = _enable_totp_for_user(user)
@@ -535,7 +535,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
     raw_token = login_resp.cookies[settings.PREAUTH_COOKIE_NAME].value
     challenge_hash = hash_preauth_token(raw_token)
 
-    # Attempts 1..4 -> 401 INVALID_MFA_CODE, challenge NOT consumed in PostgreSQL.
+    # Tentatives 1..4 -> 401 INVALID_MFA_CODE, challenge NON consommé dans PostgreSQL.
     for attempt in range(1, 5):
         resp = client.post("/api/v1/auth/mfa/verify", {"code": "000000"}, format="json")
         assert resp.status_code == 401
@@ -545,7 +545,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
         assert user_mfa.locked_until is None
         assert not ConsumedMFAChallenge.objects.filter(challenge_hash=challenge_hash).exists()
 
-    # Even if attacker gets a fresh Redis challenge (attempts=0 in Redis), PG counter is 4.
+    # Même si l'attaquant obtient un nouveau challenge Redis, le compteur PG vaut déjà 4.
     fresh_client = APIClient()
     fresh_login = fresh_client.post(
         "/api/v1/auth/login",
@@ -555,7 +555,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
     fresh_token = fresh_login.cookies[settings.PREAUTH_COOKIE_NAME].value
     fresh_hash = hash_preauth_token(fresh_token)
 
-    # 5th failure -> 429 MFA_LOCKED + locked_until (+15 min) + challenge burned + AuditLog.
+    # 5e échec -> 429 MFA_LOCKED + locked_until (+15 min) + challenge brûlé + AuditLog.
     fifth_resp = fresh_client.post("/api/v1/auth/mfa/verify", {"code": "000000"}, format="json")
     assert fifth_resp.status_code == 429
     assert fifth_resp.json()["code"] == "MFA_LOCKED"
@@ -574,7 +574,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
         outcome=AuditOutcome.DENIED,
     ).exists()
 
-    # Attempt during active lockout -> 429 WITHOUT modifying failed_attempts or locked_until.
+    # Tentative durant le verrouillage -> 429 SANS modifier failed_attempts ni locked_until.
     locked_client = APIClient()
     locked_client.post(
         "/api/v1/auth/login",
@@ -592,7 +592,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
     assert user_mfa.failed_attempts == 5
     assert user_mfa.locked_until == original_locked_until
 
-    # After lockout expires -> reset to 0 BEFORE evaluating attempt (1 bad code => 401, count=1).
+    # Après expiration du lockout -> reset à 0 AVANT évaluation (1 mauvais code => 401, nb=1).
     user_mfa.locked_until = timezone.now() - timedelta(seconds=1)
     user_mfa.save(update_fields=["locked_until"])
 
@@ -607,7 +607,7 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
     assert user_mfa.failed_attempts == 1
     assert user_mfa.locked_until is None
 
-    # Valid code now succeeds and resets failed_attempts to 0.
+    # Un code valide réussit désormais et réinitialise failed_attempts à 0.
     post_expiry_ok = locked_client.post(
         "/api/v1/auth/mfa/verify",
         {"code": _totp_code_for_offset(secret, step_offset=0)},
@@ -620,13 +620,13 @@ def test_mfa_lockout_policy_five_failures_no_extension_and_reset_after_expiry() 
 
 
 # ---------------------------------------------------------------------------
-# 5. Voluntary activation (session_nonce rotation) & mfa/disable (§3.4.C, §3.6)
+# 5. Activation volontaire (rotation session_nonce) et mfa/disable (§3.4.C, §3.6)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_voluntary_mfa_confirm_rotates_session_nonce_and_invalidates_other_devices() -> None:
-    """Voluntary session mfa/confirm rotates session_nonce, keeping current device only."""
+    """Un mfa/confirm volontaire tourne session_nonce en ne gardant que l'appareil courant."""
     cache.clear()
     user = _create_user("voluntary-user")
     original_nonce = user.session_nonce
@@ -668,11 +668,11 @@ def test_voluntary_mfa_confirm_rotates_session_nonce_and_invalidates_other_devic
     assert device_a.session.session_key != old_session_key_a
     assert isinstance(device_a.session["mfa_verified_at"], int)
 
-    # Device B's session is now invalid (session_nonce rotated -> AnonymousUser -> 401/403).
+    # La session de l'appareil B est invalide (session_nonce tourné -> AnonymousUser).
     device_b_attempt = device_b.post("/api/v1/auth/mfa/enroll")
     assert device_b_attempt.status_code in (401, 403)
 
-    # Device A remains authenticated (hits 409 MFA_ALREADY_ENABLED instead of 401/403).
+    # L'appareil A reste authentifié (reçoit 409 MFA_ALREADY_ENABLED au lieu de 401/403).
     device_a_still_valid = device_a.post("/api/v1/auth/mfa/enroll")
     assert device_a_still_valid.status_code == 409
 
@@ -681,11 +681,11 @@ def test_voluntary_mfa_confirm_rotates_session_nonce_and_invalidates_other_devic
 def test_mfa_disable_forbidden_when_mandatory_and_succeeds_for_voluntary_user(
     django_capture_on_commit_callbacks,
 ) -> None:
-    """mfa/disable returns 403 when mandatory; disables, rotates nonce, logs out & emails else."""
+    """mfa/disable renvoie 403 si obligatoire ; sinon désactive, tourne le nonce et notifie."""
     cache.clear()
     mail.outbox.clear()
 
-    # Mandatory user -> 403 MFA_MANDATORY_CANNOT_DISABLE.
+    # Utilisateur à MFA obligatoire -> 403 MFA_MANDATORY_CANNOT_DISABLE.
     owner = _create_user("mandatory-disable")
     _create_owner_in_active_company(owner)
     owner_secret = _enable_totp_for_user(owner)
@@ -717,7 +717,7 @@ def test_mfa_disable_forbidden_when_mandatory_and_succeeds_for_voluntary_user(
     assert forbidden.json()["code"] == "MFA_MANDATORY_CANNOT_DISABLE"
     assert UserMFA.objects.get(user=owner).status == MFAStatus.ENABLED
 
-    # Voluntary user -> requires valid password + TOTP/recovery code, disables MFA & sends alert.
+    # Utilisateur volontaire -> mot de passe + TOTP/secours valides, désactive MFA et alerte.
     voluntary = _create_user("voluntary-disable")
     vol_client = APIClient()
     vol_client.post(
@@ -735,7 +735,7 @@ def test_mfa_disable_forbidden_when_mandatory_and_succeeds_for_voluntary_user(
     voluntary.refresh_from_db()
     nonce_before_disable = voluntary.session_nonce
 
-    # Wrong password -> 401 INVALID_CREDENTIALS.
+    # Mauvais mot de passe -> 401 INVALID_CREDENTIALS.
     bad_pw = vol_client.post(
         "/api/v1/auth/mfa/disable",
         {
@@ -747,7 +747,7 @@ def test_mfa_disable_forbidden_when_mandatory_and_succeeds_for_voluntary_user(
     assert bad_pw.status_code == 401
     assert bad_pw.json()["code"] == "INVALID_CREDENTIALS"
 
-    # Valid password + valid TOTP -> 204, disabled, secret wiped, codes invalidated, nonce rotated.
+    # Mot de passe + TOTP valides -> 204, désactivé, secret effacé, codes invalidés, nonce.
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         ok_disable = vol_client.post(
             "/api/v1/auth/mfa/disable",
@@ -776,13 +776,13 @@ def test_mfa_disable_forbidden_when_mandatory_and_succeeds_for_voluntary_user(
 
 
 # ---------------------------------------------------------------------------
-# 6. Celery Beat purge task (1-hour safety margin)
+# 6. Tâche Celery Beat de purge (marge de sécurité d'1 heure)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_purge_expired_consumed_mfa_challenges_respects_one_hour_safety_margin() -> None:
-    """Purge deletes only rows expired more than 1 hour ago, preserving recent/future rows."""
+    """La purge ne supprime que les lignes expirées depuis plus d'1 heure."""
     user = _create_user("purge-task")
     now = timezone.now()
 

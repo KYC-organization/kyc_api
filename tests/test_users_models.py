@@ -1,4 +1,4 @@
-"""Unit and PostgreSQL constraint tests for apps.users models and session hash."""
+"""Tests unitaires et contraintes PostgreSQL des modèles apps.users et du hash session."""
 
 import hashlib
 import uuid
@@ -29,7 +29,7 @@ def _sha256_hex(raw: str) -> str:
 
 
 def test_user_model_schema_has_uuid_pk_and_no_username_column() -> None:
-    """User uses UUID PK, email USERNAME_FIELD, and omits username from SQL schema."""
+    """User utilise un PK UUID, email en USERNAME_FIELD et omet username du schéma SQL."""
     assert User.USERNAME_FIELD == "email"
     assert User.REQUIRED_FIELDS == []
     field_names = {field.name for field in User._meta.get_fields()}
@@ -41,7 +41,7 @@ def test_user_model_schema_has_uuid_pk_and_no_username_column() -> None:
 
 
 def test_user_email_is_normalized_and_enforced_lowercase_at_db_level() -> None:
-    """Emails are stripped/lowercased on save and protected by PostgreSQL CHECK constraint."""
+    """Les emails sont normalisés en minuscules au save et protégés par CHECK PostgreSQL."""
     user = User.objects.create_user(
         email="  Alice.Doe@Example.COM  ",
         password="Password!123",
@@ -51,13 +51,13 @@ def test_user_email_is_normalized_and_enforced_lowercase_at_db_level() -> None:
     with pytest.raises(IntegrityError), transaction.atomic():
         User.objects.create_user(email="ALICE.DOE@EXAMPLE.COM", password="Password!123")
 
-    # Bypass Model.save() via QuerySet.update() to verify PostgreSQL ck_user_email_lowercase.
+    # Contourne Model.save() via QuerySet.update() pour vérifier ck_user_email_lowercase.
     with pytest.raises(IntegrityError), transaction.atomic():
         User.objects.filter(pk=user.pk).update(email="UPPER@EXAMPLE.COM")
 
 
 def test_user_manager_create_user_and_create_superuser_separation() -> None:
-    """UserManager validates inputs and keeps technical superuser separate from internal staff."""
+    """UserManager valide les entrées et sépare superuser technique et staff interne."""
     with pytest.raises(ValueError, match="email"):
         User.objects.create_user(email="   ", password="Password!123")
 
@@ -89,7 +89,7 @@ def test_user_manager_create_user_and_create_superuser_separation() -> None:
 
 
 def test_session_auth_hash_is_bound_to_session_nonce_and_password() -> None:
-    """Rotating session_nonce or changing password invalidates prior session auth hashes."""
+    """La rotation de session_nonce ou du mot de passe invalide les anciens hash session."""
     user = User.objects.create_user(email="session@example.com", password="Password!123")
     initial_hash = user.get_session_auth_hash()
 
@@ -113,7 +113,7 @@ def test_session_auth_hash_is_bound_to_session_nonce_and_password() -> None:
 
 
 def test_session_auth_hash_supports_secret_key_fallbacks_rotation() -> None:
-    """Hashes signed with a previous SECRET_KEY remain valid via SECRET_KEY_FALLBACKS."""
+    """Les hash signés par un ancien SECRET_KEY restent valides via SECRET_KEY_FALLBACKS."""
     user = User.objects.create_user(email="fallback@example.com", password="Password!123")
     old_secret = "old-secret-key-for-rotation-testing-32chars"
     new_secret = "new-secret-key-for-rotation-testing-32chars"
@@ -125,7 +125,7 @@ def test_session_auth_hash_supports_secret_key_fallbacks_rotation() -> None:
         assert user.get_session_auth_hash() != old_hash
         assert is_session_hash_valid(user, old_hash) is True
 
-        # Rotating session_nonce still invalidates fallback-signed sessions immediately.
+        # La rotation de session_nonce invalide aussitôt les sessions signées par fallback.
         user.session_nonce = uuid.uuid4()
         user.save(update_fields=["session_nonce"])
         assert is_session_hash_valid(user, old_hash) is False
@@ -135,7 +135,7 @@ def test_session_auth_hash_supports_secret_key_fallbacks_rotation() -> None:
 
 
 def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
-    """ConsumedMFAChallenge enforces unique hash, valid purpose, and expires_at > consumed_at."""
+    """ConsumedMFAChallenge impose hash unique, purpose valide et expires_at > consumed_at."""
     assert connection.vendor == "postgresql"
     user = User.objects.create_user(email="mfa@example.com", password="Password!123")
     now = timezone.now()
@@ -150,7 +150,7 @@ def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
     )
     assert challenge.pk is not None
 
-    # Duplicate challenge_hash is rejected by UNIQUE constraint.
+    # Un challenge_hash en double est rejeté par la contrainte UNIQUE.
     with pytest.raises(IntegrityError), transaction.atomic():
         ConsumedMFAChallenge.objects.create(
             challenge_hash=challenge_hash,
@@ -160,7 +160,7 @@ def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
             expires_at=now + timedelta(minutes=10),
         )
 
-    # Invalid purpose is rejected by ck_consumed_mfa_challenge_purpose_valid.
+    # Un purpose invalide est rejeté par ck_consumed_mfa_challenge_purpose_valid.
     with pytest.raises(IntegrityError), transaction.atomic():
         ConsumedMFAChallenge.objects.create(
             challenge_hash=_sha256_hex("bad-purpose"),
@@ -170,7 +170,7 @@ def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
             expires_at=now + timedelta(minutes=5),
         )
 
-    # expires_at == consumed_at is rejected by ck_consumed_mfa_challenge_expires_after_consumed.
+    # expires_at == consumed_at est rejeté par ck_consumed_mfa_challenge_expires_after_consumed.
     with pytest.raises(IntegrityError), transaction.atomic():
         ConsumedMFAChallenge.objects.create(
             challenge_hash=_sha256_hex("equal-timestamps"),
@@ -180,7 +180,7 @@ def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
             expires_at=now,
         )
 
-    # expires_at < consumed_at is rejected by ck_consumed_mfa_challenge_expires_after_consumed.
+    # expires_at < consumed_at est rejeté par ck_consumed_mfa_challenge_expires_after_consumed.
     with pytest.raises(IntegrityError), transaction.atomic():
         ConsumedMFAChallenge.objects.create(
             challenge_hash=_sha256_hex("past-expiry"),
@@ -192,7 +192,7 @@ def test_consumed_mfa_challenge_constraints_enforced_in_database() -> None:
 
 
 def test_user_mfa_recovery_and_account_token_models_persist_correctly() -> None:
-    """UserMFA, RecoveryCode, PasswordResetToken, and EmailVerificationToken persist cleanly."""
+    """UserMFA, RecoveryCode, PasswordResetToken et EmailVerificationToken persistent bien."""
     user = User.objects.create_user(email="tokens@example.com", password="Password!123")
     now = timezone.now()
 
