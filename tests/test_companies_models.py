@@ -576,6 +576,32 @@ def test_company_delete_without_application_succeeds_in_orm_and_ordered_sql() ->
     with pytest.raises(ProtectedError):
         company_protected.delete()
 
+    # 4. Company WITH Verification is protected by on_delete=PROTECT (ORM + raw SQL).
+    from apps.api_keys.models import APIKeyEnvironment
+    from apps.verifications.models import Verification, VerificationMode
+
+    company_with_verif = _create_company("protected-verif")
+    now = timezone.now()
+    Verification.objects.create(
+        company=company_with_verif,
+        environment=APIKeyEnvironment.SANDBOX,
+        api_key_id=uuid.uuid4(),
+        mode=VerificationMode.EXTRACTION,
+        created_at=now,
+        expires_at=now + timedelta(days=30),
+    )
+    with pytest.raises(ProtectedError):
+        company_with_verif.delete()
+
+    with pytest.raises(IntegrityError):
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                cursor.execute(
+                    "DELETE FROM companies_company WHERE id = %s",
+                    [company_with_verif.id],
+                )
+
 
 # ---------------------------------------------------------------------------
 # §5.1, §5.3, §11 — Idempotent Seed & Survival across transaction=True tests
