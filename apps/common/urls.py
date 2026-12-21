@@ -1,4 +1,4 @@
-"""URL routes for the common application."""
+"""Routes URL de l'application common."""
 
 from django.urls import path
 
