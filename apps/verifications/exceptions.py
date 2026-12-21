@@ -44,3 +44,11 @@ class PrivateStorageError(VerificationError):
     default_code = "PRIVATE_STORAGE_ERROR"
     default_message = "Erreur de stockage privé du document."
     http_status = 500
+
+
+class VerificationPayloadTooLargeError(VerificationError):
+    """Levée lorsque la requête ou un document dépasse la limite de taille autorisée."""
+
+    default_code = "PAYLOAD_TOO_LARGE"
+    default_message = "La taille de la requête dépasse la limite autorisée."
+    http_status = 413

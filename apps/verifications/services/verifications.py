@@ -66,6 +66,28 @@ def _validate_environment(environment: str) -> str:
     return environment
 
 
+def validate_external_reference(external_reference: str | None) -> str:
+    """Valide une référence externe (128 caractères max, imprimables uniquement)."""
+    raw_ref = "" if external_reference is None else external_reference
+    if not isinstance(raw_ref, str):
+        raise VerificationValidationError(
+            "La référence externe doit être une chaîne de caractères.",
+            code="INVALID_EXTERNAL_REFERENCE",
+        )
+    if any(not ch.isprintable() for ch in raw_ref):
+        raise VerificationValidationError(
+            "La référence externe contient des caractères non autorisés.",
+            code="INVALID_EXTERNAL_REFERENCE",
+        )
+    cleaned_ref = raw_ref.strip()
+    if len(cleaned_ref) > MAX_EXTERNAL_REFERENCE_LENGTH:
+        raise VerificationValidationError(
+            "La référence externe dépasse la taille maximale autorisée.",
+            code="INVALID_EXTERNAL_REFERENCE",
+        )
+    return cleaned_ref
+
+
 def _validate_verification_parameters(
     *,
     environment: str,
@@ -74,7 +96,7 @@ def _validate_verification_parameters(
     country: str,
     external_reference: str,
 ) -> tuple[str, str, str, str, str]:
-    """Validate and normalize metadata required to create a Verification dossier."""
+    """Valide et normalise les métadonnées requises pour créer une vérification."""
     valid_env = _validate_environment(environment)
     if mode not in VerificationMode.values:
         raise VerificationValidationError("Mode de vérification invalide.", code="INVALID_MODE")
@@ -91,12 +113,7 @@ def _validate_verification_parameters(
             code="INVALID_COUNTRY",
         )
 
-    cleaned_ref = (external_reference or "").strip()
-    if len(cleaned_ref) > MAX_EXTERNAL_REFERENCE_LENGTH:
-        raise VerificationValidationError(
-            "La référence externe dépasse la taille maximale autorisée.",
-            code="INVALID_EXTERNAL_REFERENCE",
-        )
+    cleaned_ref = validate_external_reference(external_reference)
     return valid_env, mode, document_type, normalized_country, cleaned_ref
 
 
@@ -178,6 +195,34 @@ def list_verifications_for_tenant(
     return Verification.objects.for_tenant(company.id, valid_env)
 
 
+def filter_verifications_for_tenant(
+    *,
+    company: Company,
+    environment: str,
+    status_filter: str | None = None,
+    external_reference: str | None = None,
+) -> VerificationQuerySet:
+    """Filtre les vérifications d'un tenant par statut et référence externe."""
+    queryset = list_verifications_for_tenant(
+        company=company,
+        environment=environment,
+    ).prefetch_related("documents")
+
+    if status_filter is not None and status_filter != "":
+        if status_filter not in VerificationStatus.values:
+            raise VerificationValidationError(
+                "Filtre de statut invalide.",
+                code="INVALID_STATUS_FILTER",
+            )
+        queryset = queryset.filter(status=status_filter)
+
+    if external_reference is not None and external_reference != "":
+        cleaned_ref = validate_external_reference(external_reference)
+        queryset = queryset.filter(external_reference=cleaned_ref)
+
+    return queryset
+
+
 def get_verification_for_tenant(
     *,
     company: Company,
@@ -186,10 +231,15 @@ def get_verification_for_tenant(
 ) -> Verification:
     """Fetch a Verification strictly within (company, environment); raise 404 otherwise."""
     valid_env = _validate_environment(environment)
-    try:
-        return Verification.objects.get_for_tenant(company.id, valid_env, verification_id)
-    except Verification.DoesNotExist as exc:
-        raise VerificationNotFoundError() from exc
+    verification = (
+        Verification.objects.for_tenant(company.id, valid_env)
+        .prefetch_related("documents")
+        .filter(pk=verification_id)
+        .first()
+    )
+    if verification is None:
+        raise VerificationNotFoundError()
+    return verification
 
 
 def _record_rejection_audit(
@@ -414,3 +464,250 @@ def read_verification_document_bytes(
     if document is None:
         raise VerificationNotFoundError("Document introuvable.")
     return read_private_document(document.storage_key)
+
+
+def record_submission_rejection_audit(
+    *,
+    company: Company,
+    environment: str,
+    api_key_id: uuid.UUID,
+    document_side: str,
+    reason_code: str,
+    request_meta: dict[str, Any] | None,
+) -> None:
+    """Enregistre un rejet de soumission dans AuditLog sans données personnelles."""
+    record_audit_event(
+        action=AuditAction.VERIFICATION_REJECTED,
+        actor_type=AuditActorType.API_KEY,
+        actor_api_key=api_key_id,
+        company=company,
+        target_type="verification",
+        target=None,
+        outcome=AuditOutcome.DENIED,
+        metadata={
+            "environment": environment,
+            "document_side": document_side,
+            "reason": reason_code,
+        },
+        **_extract_audit_request_meta(request_meta),
+    )
+
+
+def _cleanup_orphan_files(storage_keys: list[str]) -> None:
+    """Supprime tous les fichiers déjà écrits lorsqu'une soumission échoue."""
+    for storage_key in reversed(storage_keys):
+        _cleanup_orphan_file(storage_key)
+
+
+def _validate_pair_before_storage(
+    *,
+    front_file: DocumentSource,
+    back_file: DocumentSource,
+) -> tuple[ValidatedDocument, ValidatedDocument, str]:
+    """Valide recto et verso en mémoire avant toute écriture disque ou base."""
+    current_side = VerificationDocumentSide.FRONT
+    try:
+        validated_front = validate_document_input(front_file)
+        current_side = VerificationDocumentSide.BACK
+        validated_back = validate_document_input(back_file)
+    except VerificationValidationError as exc:
+        exc.failed_side = current_side  # type: ignore[attr-defined]
+        raise
+    return validated_front, validated_back, current_side
+
+
+def _persist_submitted_verification(
+    *,
+    company: Company,
+    environment: str,
+    api_key_id: uuid.UUID,
+    verification_id: uuid.UUID,
+    mode: str,
+    document_type: str,
+    country: str,
+    external_reference: str,
+    current_time: datetime,
+    expires_at: datetime,
+    documents_to_create: list[tuple[uuid.UUID, str, str, ValidatedDocument]],
+    request_meta: dict[str, Any] | None,
+) -> Verification:
+    """Persiste la vérification, ses 2 documents et les entrées AuditLog en une transaction."""
+    audit_meta = _extract_audit_request_meta(request_meta)
+    with transaction.atomic():
+        verification = Verification.objects.create(
+            id=verification_id,
+            company=company,
+            environment=environment,
+            api_key_id=api_key_id,
+            mode=mode,
+            document_type=document_type,
+            country=country,
+            external_reference=external_reference,
+            status=VerificationStatus.PENDING,
+            created_at=current_time,
+            expires_at=expires_at,
+        )
+        record_audit_event(
+            action=AuditAction.VERIFICATION_CREATED,
+            actor_type=AuditActorType.API_KEY,
+            actor_api_key=api_key_id,
+            company=company,
+            target_type="verification",
+            target=verification,
+            outcome=AuditOutcome.SUCCESS,
+            metadata={
+                "environment": environment,
+                "mode": mode,
+                "document_type": document_type,
+                "country": country,
+            },
+            **audit_meta,
+        )
+        for doc_id, side, storage_key, validated in documents_to_create:
+            document = VerificationDocument.objects.create(
+                id=doc_id,
+                verification=verification,
+                document_side=side,
+                storage_key=storage_key,
+                content_type=validated.content_type,
+                size_bytes=validated.size_bytes,
+                sha256=validated.sha256,
+            )
+            record_audit_event(
+                action=AuditAction.VERIFICATION_DOCUMENT_STORED,
+                actor_type=AuditActorType.API_KEY,
+                actor_api_key=api_key_id,
+                company=company,
+                target_type="verification_document",
+                target=document,
+                outcome=AuditOutcome.SUCCESS,
+                metadata={
+                    "environment": environment,
+                    "verification_id": verification.id,
+                    "document_side": side,
+                    "content_type": validated.content_type,
+                    "size_bytes": validated.size_bytes,
+                },
+                **audit_meta,
+            )
+        return verification
+
+
+def _build_prepared_documents(
+    *,
+    company_id: uuid.UUID,
+    environment: str,
+    verification_id: uuid.UUID,
+    validated_front: ValidatedDocument,
+    validated_back: ValidatedDocument,
+) -> list[tuple[uuid.UUID, str, str, ValidatedDocument]]:
+    """Construit les identifiants et clés serveur privées pour recto et verso validés."""
+    prepared: list[tuple[uuid.UUID, str, str, ValidatedDocument]] = []
+    for side, validated in (
+        (VerificationDocumentSide.FRONT, validated_front),
+        (VerificationDocumentSide.BACK, validated_back),
+    ):
+        doc_id = uuid.uuid4()
+        storage_key = build_document_storage_key(
+            company_id=company_id,
+            environment=environment,
+            verification_id=verification_id,
+            document_id=doc_id,
+            content_type=validated.content_type,
+        )
+        prepared.append((doc_id, side, storage_key, validated))
+    return prepared
+
+
+def submit_verification_with_documents(
+    *,
+    company: Company,
+    environment: str,
+    api_key_id: uuid.UUID,
+    mode: str,
+    front_file: DocumentSource,
+    back_file: DocumentSource,
+    document_type: str = VerificationDocumentType.NATIONAL_ID,
+    country: str = "TG",
+    external_reference: str = "",
+    request_meta: dict[str, Any] | None = None,
+    now: datetime | None = None,
+) -> Verification:
+    """Valide recto/verso avant stockage, écrit atomiquement et crée la vérification en pending.
+
+    Seul le mode extraction est accepté en Phase 3B (mode=verification -> 400 MODE_NOT_AVAILABLE).
+    En cas d'échec après écriture de front, tout fichier écrit est supprimé et aucune ligne
+    n'est créée en base.
+    """
+    valid_env = _validate_environment(environment)
+    try:
+        # Le mode verification dépend de declared_data (Phase 5).
+        if mode == VerificationMode.VERIFICATION:
+            raise VerificationValidationError(
+                "Le mode verification n'est pas encore disponible.",
+                code="MODE_NOT_AVAILABLE",
+            )
+        valid_env, valid_mode, valid_doc_type, valid_country, cleaned_ref = (
+            _validate_verification_parameters(
+                environment=valid_env,
+                mode=mode,
+                document_type=document_type,
+                country=country,
+                external_reference=external_reference,
+            )
+        )
+        validated_front, validated_back, _ = _validate_pair_before_storage(
+            front_file=front_file,
+            back_file=back_file,
+        )
+    except VerificationValidationError as exc:
+        record_submission_rejection_audit(
+            company=company,
+            environment=valid_env,
+            api_key_id=api_key_id,
+            document_side=getattr(exc, "failed_side", "metadata"),
+            reason_code=exc.code,
+            request_meta=request_meta,
+        )
+        raise
+
+    current_time = now or timezone.now()
+    expires_at = _compute_retention_expiry(current_time)
+    verification_id = uuid.uuid4()
+    prepared_docs = _build_prepared_documents(
+        company_id=company.id,
+        environment=valid_env,
+        verification_id=verification_id,
+        validated_front=validated_front,
+        validated_back=validated_back,
+    )
+
+    written_keys: list[str] = []
+    try:
+        for _, _, storage_key, validated in prepared_docs:
+            write_private_document(storage_key, validated.content)
+            written_keys.append(storage_key)
+
+        _persist_submitted_verification(
+            company=company,
+            environment=valid_env,
+            api_key_id=api_key_id,
+            verification_id=verification_id,
+            mode=valid_mode,
+            document_type=valid_doc_type,
+            country=valid_country,
+            external_reference=cleaned_ref,
+            current_time=current_time,
+            expires_at=expires_at,
+            documents_to_create=prepared_docs,
+            request_meta=request_meta,
+        )
+    except BaseException:
+        _cleanup_orphan_files(written_keys)
+        raise
+
+    return get_verification_for_tenant(
+        company=company,
+        environment=valid_env,
+        verification_id=verification_id,
+    )

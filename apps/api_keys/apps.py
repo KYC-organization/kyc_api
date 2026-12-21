@@ -30,6 +30,8 @@ class ApiKeysConfig(AppConfig):
 
     def ready(self) -> None:
         """Connect post_migrate hook and register company closure API key revoker (§10)."""
+        # Enregistre l'extension drf-spectacular pour ApiKeyAuthentication.
+        import apps.api_keys.openapi  # noqa: F401
         from apps.api_keys.services.lifecycle import revoke_all_company_api_keys_in_tx
         from apps.companies.services.governance import register_company_api_key_revoker
 
