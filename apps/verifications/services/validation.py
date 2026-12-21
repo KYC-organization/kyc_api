@@ -1,4 +1,4 @@
-"""Document input validation: bounded reads, magic bytes, anti-polyglot, and Pillow checks."""
+"""Validation des documents : lecture bornée, octets magiques, anti-polyglotte et Pillow."""
 
 import hashlib
 import io
@@ -30,7 +30,7 @@ _JPEG_STANDALONE_MARKERS = frozenset({0x01, *range(0xD0, 0xD8), 0xD8, 0xD9})
 
 @dataclass(frozen=True)
 class ValidationLimits:
-    """Runtime validation limits loaded from Django settings on every call."""
+    """Limites de validation chargées à l'exécution depuis les settings Django."""
 
     max_bytes: int
     allowed_content_types: frozenset[str]
@@ -41,7 +41,7 @@ class ValidationLimits:
 
 @dataclass(frozen=True)
 class ValidatedDocument:
-    """Validated raw document bytes and server-computed metadata (zero re-encoding)."""
+    """Octets bruts validés et métadonnées calculées côté serveur (sans réencodage)."""
 
     content: bytes
     content_type: str
@@ -52,7 +52,7 @@ class ValidatedDocument:
 
 
 def get_validation_limits() -> ValidationLimits:
-    """Load verification document validation limits dynamically from Django settings."""
+    """Charge dynamiquement les limites de validation documentaire depuis Django settings."""
     return ValidationLimits(
         max_bytes=int(getattr(settings, "VERIFICATION_MAX_DOCUMENT_BYTES", 5 * 1024 * 1024)),
         allowed_content_types=frozenset(
@@ -69,7 +69,7 @@ def get_validation_limits() -> ValidationLimits:
 
 
 def _read_bounded_stream(source: BinaryIO, max_bytes: int) -> bytes:
-    """Read at most max_bytes + 1 bytes from a binary stream, handling partial reads."""
+    """Lit au plus max_bytes + 1 octets d'un flux binaire en gérant les lectures partielles."""
     if hasattr(source, "seekable") and source.seekable():
         source.seek(0)
     remaining = max_bytes + 1
@@ -90,7 +90,7 @@ def _read_bounded_stream(source: BinaryIO, max_bytes: int) -> bytes:
 
 
 def _read_bounded_bytes(source: DocumentSource, max_bytes: int) -> bytes:
-    """Read at most max_bytes + 1 bytes and reject empty or oversized documents."""
+    """Lit au plus max_bytes + 1 octets et rejette les documents vides ou trop volumineux."""
     if isinstance(source, (bytes, bytearray, memoryview)):
         raw = bytes(source[: max_bytes + 1])
     elif hasattr(source, "read"):
@@ -112,7 +112,7 @@ def _read_bounded_bytes(source: DocumentSource, max_bytes: int) -> bytes:
 
 
 def _detect_magic_content_type(raw_bytes: bytes, allowed: frozenset[str]) -> str:
-    """Detect MIME type strictly from leading magic bytes, ignoring filename and headers."""
+    """Détecte le type MIME uniquement par octets magiques, sans nom de fichier ni en-tête."""
     detected: str | None = None
     if raw_bytes.startswith(b"\xff\xd8\xff"):
         detected = "image/jpeg"
@@ -130,7 +130,7 @@ def _detect_magic_content_type(raw_bytes: bytes, allowed: frozenset[str]) -> str
 
 
 def _assert_no_trailing_payload_png(raw_bytes: bytes) -> None:
-    """Ensure PNG chunks terminate cleanly with IEND at exact EOF (rejects appended polyglots)."""
+    """Vérifie qu'un PNG se termine par IEND exactement à EOF (rejette les polyglottes)."""
     pos = len(_PNG_SIGNATURE)
     total = len(raw_bytes)
     while pos + 12 <= total:
@@ -158,7 +158,7 @@ def _assert_no_trailing_payload_png(raw_bytes: bytes) -> None:
 
 
 def _assert_no_trailing_payload_webp(raw_bytes: bytes) -> None:
-    """Ensure RIFF WebP declared length matches exact EOF (rejects appended polyglots)."""
+    """Vérifie que la taille RIFF WebP correspond exactement à EOF (anti-polyglotte)."""
     riff_size = struct.unpack("<I", raw_bytes[4:8])[0]
     expected_min = 8 + riff_size
     expected_padded = expected_min + (riff_size % 2)
@@ -170,7 +170,7 @@ def _assert_no_trailing_payload_webp(raw_bytes: bytes) -> None:
 
 
 def _skip_jpeg_segment(raw_bytes: bytes, pos: int) -> int:
-    """Advance past a variable-length JPEG marker segment, validating bounds."""
+    """Avance après un segment JPEG de longueur variable en vérifiant les bornes."""
     total = len(raw_bytes)
     if pos + 2 > total:
         raise VerificationValidationError("Segment JPEG tronqué.", code="CORRUPTED_DOCUMENT")
@@ -181,7 +181,7 @@ def _skip_jpeg_segment(raw_bytes: bytes, pos: int) -> int:
 
 
 def _find_jpeg_eoi_end(raw_bytes: bytes) -> int:
-    """Walk JPEG marker segments from SOI to EOI and return byte offset right after EOI."""
+    """Parcourt les marqueurs JPEG de SOI à EOI et retourne l'offset juste après EOI."""
     if not raw_bytes.startswith(_JPEG_SOI):
         raise VerificationValidationError("Structure JPEG invalide.", code="CORRUPTED_DOCUMENT")
 
@@ -208,7 +208,7 @@ def _find_jpeg_eoi_end(raw_bytes: bytes) -> int:
 
 
 def _scan_jpeg_entropy_to_eoi(raw_bytes: bytes, start_pos: int) -> int:
-    """Scan JPEG entropy-coded data after SOS, skipping byte-stuffing and restart markers."""
+    """Parcourt les données entropiques JPEG après SOS (byte-stuffing et redémarrages)."""
     pos = start_pos
     total = len(raw_bytes)
     while pos < total - 1:
@@ -232,7 +232,7 @@ def _scan_jpeg_entropy_to_eoi(raw_bytes: bytes, start_pos: int) -> int:
 
 
 def _assert_container_boundaries(raw_bytes: bytes, content_type: str) -> None:
-    """Reject trailing polyglot payloads appended after valid image container boundaries."""
+    """Rejette les charges polyglottes ajoutées après la fin valide du conteneur image."""
     if content_type == "image/png":
         _assert_no_trailing_payload_png(raw_bytes)
         return
@@ -249,7 +249,7 @@ def _assert_container_boundaries(raw_bytes: bytes, content_type: str) -> None:
 
 
 def _check_dimensions(width: int, height: int, limits: ValidationLimits) -> None:
-    """Enforce configured minimum/maximum image dimensions and total pixel cap."""
+    """Applique les dimensions min/max configurées et le plafond total de pixels."""
     if (
         width < limits.min_dimension
         or height < limits.min_dimension
@@ -268,7 +268,7 @@ def _check_dimensions(width: int, height: int, limits: ValidationLimits) -> None
 
 
 def _verify_image_structure(raw_bytes: bytes, expected_format: str) -> None:
-    """First Pillow pass: verify container format and integrity via Image.verify()."""
+    """Première passe Pillow : vérifie le format du conteneur et l'intégrité via verify()."""
     with Image.open(io.BytesIO(raw_bytes)) as img:
         if img.format != expected_format:
             raise VerificationValidationError(
@@ -284,7 +284,7 @@ def _reopen_and_decode_image(
     expected_format: str,
     limits: ValidationLimits,
 ) -> tuple[int, int]:
-    """Second Pillow pass: reopen fresh stream, check dimensions, and decode pixels."""
+    """Deuxième passe Pillow : rouvre un flux neuf, vérifie la taille et décode les pixels."""
     with Image.open(io.BytesIO(raw_bytes)) as reopened:
         if reopened.format != expected_format:
             raise VerificationValidationError(
@@ -303,8 +303,8 @@ def _verify_and_decode_with_pillow(
     expected_format: str,
     limits: ValidationLimits,
 ) -> tuple[int, int]:
-    """Run Pillow verify(), then reopen to validate dimensions and decode pixel stream."""
-    # Lock around Image.MAX_IMAGE_PIXELS + warnings filter so concurrent calls stay isolated.
+    """Exécute verify() de Pillow, puis rouvre pour contrôler les dimensions et décoder."""
+    # Verrou autour de Image.MAX_IMAGE_PIXELS et des warnings pour isoler la concurrence.
     with _PILLOW_CONFIG_LOCK:
         previous_max_pixels = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = limits.max_pixels
@@ -332,7 +332,7 @@ def _verify_and_decode_with_pillow(
 
 
 def validate_document_input(source: DocumentSource) -> ValidatedDocument:
-    """Validate raw document bytes without re-encoding so stored bytes match sha256."""
+    """Valide les octets bruts sans réencodage afin que les octets stockés égalent sha256."""
     limits = get_validation_limits()
     raw_bytes = _read_bounded_bytes(source, limits.max_bytes)
     content_type = _detect_magic_content_type(raw_bytes, limits.allowed_content_types)

@@ -1,4 +1,4 @@
-"""Tenant-isolated business services for creating verifications and storing private documents."""
+"""Services métier isolés par tenant pour les vérifications et le stockage privé."""
 
 import logging
 import re
@@ -46,7 +46,7 @@ MAX_EXTERNAL_REFERENCE_LENGTH = 128
 
 
 def _extract_audit_request_meta(request_meta: dict[str, Any] | None) -> dict[str, Any]:
-    """Extract safe request metadata fields for AuditLog without sensitive values."""
+    """Extrait les métadonnées sûres de requête pour AuditLog sans valeurs sensibles."""
     if not request_meta:
         return {"ip_address": None, "user_agent": "", "request_id": ""}
     return {
@@ -57,7 +57,7 @@ def _extract_audit_request_meta(request_meta: dict[str, Any] | None) -> dict[str
 
 
 def _validate_environment(environment: str) -> str:
-    """Validate that environment is strictly sandbox or live."""
+    """Valide que l'environnement est strictement sandbox ou live."""
     if environment not in APIKeyEnvironment.values:
         raise VerificationValidationError(
             "Environnement de vérification invalide.",
@@ -118,7 +118,7 @@ def _validate_verification_parameters(
 
 
 def _compute_retention_expiry(created_at: datetime) -> datetime:
-    """Compute provisional retention expiry timestamp from VERIFICATION_DOCUMENT_RETENTION_DAYS."""
+    """Calcule la date d'expiration provisoire depuis VERIFICATION_DOCUMENT_RETENTION_DAYS."""
     retention_days = int(getattr(settings, "VERIFICATION_DOCUMENT_RETENTION_DAYS", 30))
     if retention_days < 1:
         raise VerificationValidationError(
@@ -140,7 +140,7 @@ def create_verification(
     request_meta: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> Verification:
-    """Create a pending Verification dossier scoped to (company, environment) with audit log."""
+    """Crée un dossier Verification pending cloisonné par (company, environment) avec audit."""
     valid_env, valid_mode, valid_doc_type, valid_country, cleaned_ref = (
         _validate_verification_parameters(
             environment=environment,
@@ -190,7 +190,7 @@ def list_verifications_for_tenant(
     company: Company,
     environment: str,
 ) -> VerificationQuerySet:
-    """Return a QuerySet strictly scoped to (company, environment)."""
+    """Retourne un QuerySet strictement cloisonné sur (company, environment)."""
     valid_env = _validate_environment(environment)
     return Verification.objects.for_tenant(company.id, valid_env)
 
@@ -229,7 +229,7 @@ def get_verification_for_tenant(
     environment: str,
     verification_id: uuid.UUID,
 ) -> Verification:
-    """Fetch a Verification strictly within (company, environment); raise 404 otherwise."""
+    """Récupère une Verification dans (company, environment) ; lève 404 sinon."""
     valid_env = _validate_environment(environment)
     verification = (
         Verification.objects.for_tenant(company.id, valid_env)
@@ -252,7 +252,7 @@ def _record_rejection_audit(
     reason_code: str,
     request_meta: dict[str, Any] | None,
 ) -> None:
-    """Append a sanitized verification.rejected audit entry without document content or PII."""
+    """Ajoute un événement d'audit verification.rejected sans contenu documentaire ni PII."""
     record_audit_event(
         action=AuditAction.VERIFICATION_REJECTED,
         actor_type=AuditActorType.API_KEY,
@@ -282,7 +282,7 @@ def _persist_document_record(
     validated: ValidatedDocument,
     request_meta: dict[str, Any] | None,
 ) -> VerificationDocument:
-    """Persist VerificationDocument and AuditLog atomically under tenant-scoped lock."""
+    """Persiste VerificationDocument et AuditLog atomiquement sous verrou tenant."""
     with transaction.atomic():
         locked_verification = (
             Verification.objects.select_for_update()
@@ -323,11 +323,11 @@ def _persist_document_record(
 
 
 def _cleanup_orphan_file(storage_key: str) -> None:
-    """Best-effort removal of a written private file when DB persistence fails."""
+    """Suppression au mieux d'un fichier privé écrit lorsque la persistance base échoue."""
     try:
         delete_private_document(storage_key)
     except Exception:
-        logger.error("Failed to remove orphan private document after database error.")
+        logger.error("Échec de suppression du document privé orphelin après erreur base.")
 
 
 def _validate_document_submission(
@@ -340,7 +340,7 @@ def _validate_document_submission(
     file_data: DocumentSource,
     request_meta: dict[str, Any] | None,
 ) -> ValidatedDocument:
-    """Validate document side and raw image bytes, emitting verification.rejected on error."""
+    """Valide la face et les octets image, en journalisant verification.rejected en erreur."""
     if document_side not in VerificationDocumentSide.values:
         _record_rejection_audit(
             company=company,
@@ -381,11 +381,11 @@ def store_verification_document(
     file_data: DocumentSource,
     request_meta: dict[str, Any] | None = None,
 ) -> VerificationDocument:
-    """Validate, atomically store in private storage, and register a verification document.
+    """Valide, stocke atomiquement en privé et enregistre un document de vérification.
 
-    If database insertion fails after writing to disk (for example on a duplicate side
-    collision or unexpected DB error), the newly written private file is deleted so no
-    orphan document remains on disk.
+    Si l'insertion en base échoue après l'écriture disque (par exemple en cas de doublon de
+    face ou d'erreur base inattendue), le fichier privé fraîchement écrit est supprimé afin
+    qu'aucun document orphelin ne reste sur disque.
     """
     valid_env = _validate_environment(environment)
     verification = get_verification_for_tenant(
@@ -454,7 +454,7 @@ def read_verification_document_bytes(
     verification_id: uuid.UUID,
     document_id: uuid.UUID,
 ) -> bytes:
-    """Read raw document bytes exclusively within the caller's (company, environment) scope."""
+    """Lit les octets bruts d'un document uniquement dans le (company, environment) appelant."""
     valid_env = _validate_environment(environment)
     document = (
         VerificationDocument.objects.for_tenant(company.id, valid_env)
