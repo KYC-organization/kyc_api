@@ -1,4 +1,4 @@
-"""URL routes for authentication endpoints (/api/v1/auth/...)."""
+"""Routes URL pour les endpoints d'authentification (/api/v1/auth/...)."""
 
 from django.urls import path
 

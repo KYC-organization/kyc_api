@@ -1,4 +1,4 @@
-"""Tests for settings separation, production guardrails, and Celery wiring."""
+"""Tests de séparation des paramètres, garde-fous de production et câblage Celery."""
 
 import base64
 
@@ -20,7 +20,7 @@ from config.settings.validators import (
 
 
 def test_celery_app_uses_expected_name_and_json_serialization() -> None:
-    """Celery is wired to Django settings with JSON-only serialization."""
+    """Celery est connecté aux paramètres Django avec sérialisation JSON uniquement."""
     assert celery_app.main == "sikaid"
     assert celery_app.conf.task_serializer == "json"
     assert celery_app.conf.result_serializer == "json"
@@ -28,18 +28,18 @@ def test_celery_app_uses_expected_name_and_json_serialization() -> None:
 
 
 def test_celery_runs_eagerly_in_test_settings() -> None:
-    """Test settings keep Celery eager so unit tests do not require a live broker."""
+    """Les paramètres de test gardent Celery en mode eager sans broker actif."""
     assert settings.CELERY_TASK_ALWAYS_EAGER is True
     assert settings.CELERY_TASK_EAGER_PROPAGATES is True
 
 
 def test_private_storage_is_separate_from_static_root() -> None:
-    """Private document storage must never overlap with public static files."""
+    """Le stockage privé des documents ne doit jamais recouper les fichiers statiques."""
     assert settings.PRIVATE_STORAGE_ROOT != settings.STATIC_ROOT
 
 
 def test_password_hashers_use_argon2id_in_base_and_md5_only_in_test() -> None:
-    """Base settings enforce Argon2id primary + PBKDF2 fallback; test uses MD5."""
+    """La base impose Argon2id en primaire et PBKDF2 en secours ; les tests utilisent MD5."""
     assert base_settings.PASSWORD_HASHERS == [
         "django.contrib.auth.hashers.Argon2PasswordHasher",
         "django.contrib.auth.hashers.PBKDF2PasswordHasher",
@@ -53,7 +53,7 @@ def test_password_hashers_use_argon2id_in_base_and_md5_only_in_test() -> None:
 
 
 def test_session_cookie_and_cors_settings_match_phase2_design() -> None:
-    """Sessions, cookies, and CORS follow Phase 2 V3.11 security defaults."""
+    """Les sessions, cookies et CORS suivent les défauts de sécurité Phase 2 V3.11."""
     assert settings.SESSION_SERIALIZER == "django.contrib.sessions.serializers.JSONSerializer"
     assert settings.SESSION_COOKIE_AGE == 28800
     assert settings.SESSION_SAVE_EVERY_REQUEST is False
@@ -74,7 +74,7 @@ def test_session_cookie_and_cors_settings_match_phase2_design() -> None:
 
 
 def test_phase2_apps_are_registered_with_custom_user_model() -> None:
-    """Phase 2 apps load cleanly and AUTH_USER_MODEL points to users.User."""
+    """Les applications Phase 2 se chargent et AUTH_USER_MODEL pointe vers users.User."""
     for label in ("common", "users", "companies", "api_keys", "audit_logs"):
         app_config = apps.get_app_config(label)
         assert app_config.name == f"apps.{label}"
@@ -83,7 +83,7 @@ def test_phase2_apps_are_registered_with_custom_user_model() -> None:
 
 
 def test_mfa_and_totp_dependencies_are_functional() -> None:
-    """Fernet encryption and pyotp TOTP generation work with configured test key."""
+    """Le chiffrement Fernet et la génération TOTP pyotp fonctionnent avec la clé de test."""
     fernet = Fernet(settings.MFA_ENCRYPTION_KEY.encode("utf-8"))
     secret = pyotp.random_base32()
     token = fernet.encrypt(secret.encode("utf-8"))
@@ -92,7 +92,7 @@ def test_mfa_and_totp_dependencies_are_functional() -> None:
 
 
 def test_parse_api_key_peppers_converts_valid_versions() -> None:
-    """Valid JSON pepper mappings are converted to integer-keyed dictionaries."""
+    """Les mappages JSON valides de peppers sont convertis en dicts à clés entières."""
     parsed = parse_api_key_peppers({"1": "p" * 40, "2": "q" * 40})
     assert parsed == {1: "p" * 40, 2: "q" * 40}
 
@@ -110,7 +110,7 @@ def test_parse_api_key_peppers_converts_valid_versions() -> None:
     ],
 )
 def test_parse_api_key_peppers_rejects_invalid_structures(bad_peppers: object) -> None:
-    """Malformed API_KEY_PEPPERS configurations raise ImproperlyConfigured."""
+    """Les configurations API_KEY_PEPPERS invalides lèvent ImproperlyConfigured."""
     with pytest.raises(ImproperlyConfigured):
         parse_api_key_peppers(bad_peppers)
 
@@ -126,20 +126,20 @@ def test_parse_api_key_peppers_rejects_invalid_structures(bad_peppers: object) -
     ],
 )
 def test_validate_production_settings_rejects_weak_secret(bad_secret: str) -> None:
-    """Production settings reject empty, short, or placeholder SECRET_KEY values."""
+    """Les paramètres de prod rejettent un SECRET_KEY vide, court ou générique."""
     with pytest.raises(ImproperlyConfigured):
         validate_production_settings(bad_secret, ["api.sikaid.tg"])
 
 
 def test_validate_production_settings_rejects_empty_allowed_hosts() -> None:
-    """Production settings require at least one allowed host."""
+    """Les paramètres de production exigent au moins un hôte autorisé."""
     valid_secret = "a" * 48
     with pytest.raises(ImproperlyConfigured):
         validate_production_settings(valid_secret, [])
 
 
 def test_validate_production_settings_accepts_valid_values() -> None:
-    """Production validation passes when SECRET_KEY and ALLOWED_HOSTS are strong."""
+    """La validation de production réussit avec un SECRET_KEY fort et ALLOWED_HOSTS."""
     valid_secret = "s" * 48
     validate_production_settings(valid_secret, ["api.sikaid.tg"])
 
@@ -155,13 +155,13 @@ def test_validate_production_settings_accepts_valid_values() -> None:
     ],
 )
 def test_validate_production_crypto_settings_rejects_bad_mfa_key(bad_fernet_key: str) -> None:
-    """Production crypto validation rejects missing, invalid, or placeholder Fernet keys."""
+    """La validation crypto de prod rejette une clé Fernet absente, invalide ou générique."""
     with pytest.raises(ImproperlyConfigured):
         validate_production_crypto_settings(bad_fernet_key, {1: "p" * 48}, 1)
 
 
 def test_validate_production_crypto_settings_rejects_invalid_peppers() -> None:
-    """Production crypto validation rejects missing, weak, or unreferenced peppers."""
+    """La validation crypto de prod rejette les peppers absents, faibles ou non référencés."""
     valid_fernet_key = Fernet.generate_key().decode("ascii")
     with pytest.raises(ImproperlyConfigured):
         validate_production_crypto_settings(valid_fernet_key, {}, 1)
@@ -172,6 +172,6 @@ def test_validate_production_crypto_settings_rejects_invalid_peppers() -> None:
 
 
 def test_validate_production_crypto_settings_accepts_valid_values() -> None:
-    """Production crypto validation passes with real Fernet key and strong pepper."""
+    """La validation crypto de prod réussit avec une vraie clé Fernet et un pepper fort."""
     valid_fernet_key = Fernet.generate_key().decode("ascii")
     validate_production_crypto_settings(valid_fernet_key, {1: "p" * 48}, 1)

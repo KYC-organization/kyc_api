@@ -1,1 +1,1 @@
-"""Common utilities and system endpoints shared across SikaID."""
+"""Utilitaires communs et endpoints système partagés dans SikaID."""

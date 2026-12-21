@@ -1,4 +1,4 @@
-"""Verification and VerificationDocument models with mandatory (company, environment) scoping."""
+"""Modèles Verification et VerificationDocument cloisonnés par (company, environment)."""
 
 import uuid
 
@@ -11,20 +11,20 @@ from apps.api_keys.models import APIKeyEnvironment
 
 
 class VerificationMode(models.TextChoices):
-    """Supported MVP processing modes (Cahier des charges v2.2 §2.2)."""
+    """Modes de traitement pris en charge dans le MVP (Cahier des charges v2.2 §2.2)."""
 
     EXTRACTION = "extraction", "Extraction"
     VERIFICATION = "verification", "Verification"
 
 
 class VerificationDocumentType(models.TextChoices):
-    """Supported identity document types (MVP: national_id)."""
+    """Types de pièces d'identité pris en charge (MVP : national_id)."""
 
     NATIONAL_ID = "national_id", "National ID"
 
 
 class VerificationStatus(models.TextChoices):
-    """Technical lifecycle states strictly distinct from field comparison outcomes."""
+    """États techniques du cycle de vie, distincts des résultats de comparaison."""
 
     PENDING = "pending", "Pending"
     PROCESSING = "processing", "Processing"
@@ -33,7 +33,7 @@ class VerificationStatus(models.TextChoices):
 
 
 class VerificationDocumentSide(models.TextChoices):
-    """Allowed document sides for MVP identity cards (biometrics/selfie excluded)."""
+    """Faces de document autorisées pour les CNI du MVP (biométrie/selfie exclus)."""
 
     FRONT = "front", "Front"
     BACK = "back", "Back"
@@ -47,14 +47,14 @@ ALLOWED_DOCUMENT_MIME_TYPES: tuple[str, ...] = (
 
 
 class VerificationQuerySet(models.QuerySet["Verification"]):
-    """Tenant-aware QuerySet enforcing strict (company, environment) isolation."""
+    """QuerySet tenant-aware imposant une isolation stricte par (company, environment)."""
 
     def for_tenant(
         self,
         company_id: uuid.UUID,
         environment: str,
     ) -> "VerificationQuerySet":
-        """Filter verifications strictly to a single (company, environment) boundary."""
+        """Filtre strictement les vérifications sur un périmètre (company, environment)."""
         return self.filter(company_id=company_id, environment=environment)
 
     def get_for_tenant(
@@ -63,19 +63,19 @@ class VerificationQuerySet(models.QuerySet["Verification"]):
         environment: str,
         verification_id: uuid.UUID,
     ) -> "Verification":
-        """Fetch a single Verification strictly inside its (company, environment) boundary."""
+        """Récupère une Verification strictement dans son périmètre (company, environment)."""
         return self.for_tenant(company_id, environment).get(pk=verification_id)
 
 
 class VerificationDocumentQuerySet(models.QuerySet["VerificationDocument"]):
-    """Tenant-aware QuerySet enforcing strict (company, environment) isolation on documents."""
+    """QuerySet tenant-aware imposant une isolation (company, environment) sur les documents."""
 
     def for_tenant(
         self,
         company_id: uuid.UUID,
         environment: str,
     ) -> "VerificationDocumentQuerySet":
-        """Filter verification documents strictly by parent (company, environment)."""
+        """Filtre les documents de vérification selon le (company, environment) parent."""
         return self.filter(
             verification__company_id=company_id,
             verification__environment=environment,
@@ -83,17 +83,17 @@ class VerificationDocumentQuerySet(models.QuerySet["VerificationDocument"]):
 
 
 class Verification(models.Model):
-    """B2B document verification dossier partitioned by (company, environment)."""
+    """Dossier de vérification documentaire B2B cloisonné par (company, environment)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # PROTECT prevents deleting a Company while personal KYC verification records exist.
+    # PROTECT empêche de supprimer une Company tant que des dossiers KYC existent.
     company = models.ForeignKey(
         "companies.Company",
         on_delete=models.PROTECT,
         related_name="verifications",
     )
     environment = models.CharField(max_length=16, choices=APIKeyEnvironment.choices)
-    # Plain UUID without blocking FK so API key cleanup/rotation never cascades here.
+    # UUID simple sans FK bloquante afin que la rotation des clés API ne cascade jamais ici.
     api_key_id = models.UUIDField()
     mode = models.CharField(max_length=16, choices=VerificationMode.choices)
     document_type = models.CharField(
@@ -163,7 +163,7 @@ class Verification(models.Model):
 
 
 class VerificationDocument(models.Model):
-    """Metadata for an identity document image stored on the private storage volume."""
+    """Métadonnées d'une image de pièce d'identité stockée dans le volume privé."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     verification = models.ForeignKey(

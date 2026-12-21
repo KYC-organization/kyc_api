@@ -1,10 +1,10 @@
-"""Django AppConfig for the audit_logs application."""
+"""AppConfig Django pour l'application audit_logs."""
 
 from django.apps import AppConfig
 
 
 class AuditLogsConfig(AppConfig):
-    """Configuration for the audit_logs SikaID application."""
+    """Configuration de l'application SikaID audit_logs."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.audit_logs"

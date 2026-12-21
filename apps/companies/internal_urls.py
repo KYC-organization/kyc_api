@@ -1,4 +1,4 @@
-"""URL routes for the SikaID internal administration surface (/api/v1/internal/...)."""
+"""Routes URL de la surface d'administration interne SikaID (/api/v1/internal/...)."""
 
 from django.urls import path
 

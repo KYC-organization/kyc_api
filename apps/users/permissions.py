@@ -1,4 +1,4 @@
-"""DRF permission enforcing verified MFA whenever user_requires_mandatory_mfa is True."""
+"""Permission DRF exigeant un MFA vérifié dès que user_requires_mandatory_mfa vaut True."""
 
 from typing import Any
 
@@ -10,7 +10,7 @@ from apps.users.services.mfa_policy import is_mfa_mandatory_for_user
 
 
 class RequireMFAIfMandatory(BasePermission):
-    """Require an integer mfa_verified_at timestamp and enabled MFA only when mandatory."""
+    """Exige un timestamp entier mfa_verified_at et un MFA activé si obligatoire."""
 
     code = "MFA_REQUIRED"
     message = {
@@ -19,7 +19,7 @@ class RequireMFAIfMandatory(BasePermission):
     }
 
     def has_permission(self, request: Request, view: Any) -> bool:
-        """Allow non-mandatory users; require enabled MFA and integer session mfa_verified_at."""
+        """Autorise les comptes non obligatoires ; exige MFA activé et mfa_verified_at entier."""
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return False

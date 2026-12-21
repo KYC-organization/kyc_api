@@ -1,4 +1,4 @@
-"""DRF authentication class for scoped HttpOnly sikaid_preauth cookies (§3.4.C, §3.5, §3.8)."""
+"""Classe d'authentification DRF pour le cookie HttpOnly sikaid_preauth (§3.4.C, §3.5, §3.8)."""
 
 from typing import Any
 
@@ -17,7 +17,7 @@ from apps.users.services.preauth import (
 
 
 class PreAuthServiceUnavailableAPIException(exceptions.APIException):
-    """Fail-closed 503 raised when Redis cannot be read during pre-auth authentication."""
+    """Erreur 503 fail-closed levée si Redis est illisible durant la pré-authentification."""
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_code = "SERVICE_UNAVAILABLE"
@@ -25,7 +25,7 @@ class PreAuthServiceUnavailableAPIException(exceptions.APIException):
 
 
 class PreAuthRejectedAPIException(exceptions.AuthenticationFailed):
-    """Structured 401 exception signaling that sikaid_preauth must be cleared."""
+    """Exception 401 structurée signalant que sikaid_preauth doit être effacé."""
 
     def __init__(self, *, code: str, detail: str) -> None:
         self.error_code = code
@@ -34,15 +34,15 @@ class PreAuthRejectedAPIException(exceptions.AuthenticationFailed):
 
 
 def _dummy_get_response(request: Any) -> None:
-    """No-op callback passed to DRF's CSRFCheck middleware wrapper."""
+    """Callback sans effet transmis au wrapper middleware CSRFCheck de DRF."""
     return None
 
 
 class PreAuthCookieAuthentication(BaseAuthentication):
-    """Authenticate isolated MFA endpoints using the HttpOnly sikaid_preauth cookie + CSRF."""
+    """Authentifie les endpoints MFA isolés via le cookie HttpOnly sikaid_preauth + CSRF."""
 
     def enforce_csrf(self, request: Request) -> None:
-        """Enforce Django CSRF validation on cookie-authenticated pre-auth requests (§3.8)."""
+        """Applique la validation CSRF Django aux requêtes pré-auth par cookie (§3.8)."""
         check = CSRFCheck(_dummy_get_response)
         check.process_request(request._request)
         reason = check.process_view(request._request, None, (), {})
@@ -50,7 +50,7 @@ class PreAuthCookieAuthentication(BaseAuthentication):
             raise exceptions.PermissionDenied(f"CSRF Failed: {reason}")
 
     def authenticate(self, request: Request) -> tuple[User, PreAuthChallengeData] | None:
-        """Validate CSRF and resolve sikaid_preauth against Redis (fail-closed 503 on error)."""
+        """Valide le CSRF et résout sikaid_preauth dans Redis (503 fail-closed si erreur)."""
         raw_token = request.COOKIES.get(settings.PREAUTH_COOKIE_NAME)
         if not raw_token:
             return None
@@ -85,5 +85,5 @@ class PreAuthCookieAuthentication(BaseAuthentication):
         return (user, challenge)
 
     def authenticate_header(self, request: Request) -> str:
-        """Return authentication scheme so DRF responds 401 instead of 403 when unauthenticated."""
+        """Retourne le schéma d'auth pour que DRF réponde 401 au lieu de 403 si anonyme."""
         return "PreAuth"

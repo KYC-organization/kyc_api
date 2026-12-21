@@ -1,4 +1,4 @@
-"""Private document storage service with server-generated paths and atomic writes."""
+"""Service de stockage privé de documents avec chemins serveur et écritures atomiques."""
 
 import os
 import re
@@ -23,7 +23,7 @@ _FILE_MODE = 0o600
 
 
 def _resolve_optional_public_dir(setting_name: str) -> Path | None:
-    """Resolve a Django public path setting if configured and non-empty."""
+    """Résout un paramètre de répertoire public Django s'il est configuré et non vide."""
     raw_value = getattr(settings, setting_name, None)
     if not raw_value:
         return None
@@ -31,7 +31,7 @@ def _resolve_optional_public_dir(setting_name: str) -> Path | None:
 
 
 def get_private_storage_root() -> Path:
-    """Return resolved PRIVATE_STORAGE_ROOT after verifying it is outside public roots."""
+    """Retourne PRIVATE_STORAGE_ROOT résolu après contrôle hors répertoires publics."""
     raw_root = getattr(settings, "PRIVATE_STORAGE_ROOT", None)
     if not raw_root:
         raise PrivateStorageError(
@@ -60,7 +60,7 @@ def build_document_storage_key(
     document_id: uuid.UUID,
     content_type: str,
 ) -> str:
-    """Build a strictly server-controlled relative storage key without any client input."""
+    """Construit une clé relative contrôlée par le serveur sans aucune entrée client."""
     if not isinstance(company_id, uuid.UUID):
         raise PrivateStorageError("Identifiant entreprise invalide.", code="INVALID_STORAGE_PATH")
     if not isinstance(verification_id, uuid.UUID):
@@ -78,7 +78,7 @@ def build_document_storage_key(
 
 
 def resolve_private_storage_path(storage_key: str) -> Path:
-    """Validate a relative storage key and resolve it strictly inside PRIVATE_STORAGE_ROOT."""
+    """Valide une clé de stockage relative et la résout dans PRIVATE_STORAGE_ROOT."""
     if not isinstance(storage_key, str) or not storage_key or "\x00" in storage_key:
         raise PrivateStorageError("Clé de stockage invalide.", code="INVALID_STORAGE_PATH")
     if storage_key.startswith(("/", "\\")) or "\\" in storage_key or ":" in storage_key:
@@ -96,7 +96,7 @@ def resolve_private_storage_path(storage_key: str) -> Path:
 
 
 def _ensure_private_directory_chain(root: Path, directory: Path) -> None:
-    """Create missing directories under root with restrictive 0o700 permissions."""
+    """Crée les répertoires manquants sous root avec des permissions restrictives 0o700."""
     root.mkdir(parents=True, exist_ok=True)
     relative_parts = directory.relative_to(root).parts
     current = root
@@ -110,7 +110,7 @@ def _ensure_private_directory_chain(root: Path, directory: Path) -> None:
 
 
 def write_private_document(storage_key: str, content: bytes) -> Path:
-    """Atomically write document bytes to private storage via temp file, fsync, and os.replace."""
+    """Écrit atomiquement un document privé via fichier temporaire, fsync et os.replace."""
     root = get_private_storage_root()
     target = resolve_private_storage_path(storage_key)
     _ensure_private_directory_chain(root, target.parent)
@@ -143,7 +143,7 @@ def write_private_document(storage_key: str, content: bytes) -> Path:
 
 
 def read_private_document(storage_key: str) -> bytes:
-    """Read document bytes exclusively via a validated key inside PRIVATE_STORAGE_ROOT."""
+    """Lit les octets d'un document uniquement via une clé validée dans PRIVATE_STORAGE_ROOT."""
     target = resolve_private_storage_path(storage_key)
     if target.is_symlink() or not target.is_file():
         raise PrivateStorageError(
@@ -161,7 +161,7 @@ def read_private_document(storage_key: str) -> bytes:
 
 
 def delete_private_document(storage_key: str) -> bool:
-    """Remove a private document safely (orphan cleanup and future retention purge)."""
+    """Supprime un document privé de manière sûre (nettoyage d'orphelin et future purge)."""
     target = resolve_private_storage_path(storage_key)
     if not target.exists():
         return False

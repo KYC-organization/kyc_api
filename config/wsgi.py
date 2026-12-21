@@ -1,4 +1,4 @@
-"""WSGI config for the SikaID backend project."""
+"""Configuration WSGI du projet backend SikaID."""
 
 import os
 

@@ -1,4 +1,4 @@
-"""Internal SikaID services for onboarding/production review and company status transitions."""
+"""Services internes SikaID pour la revue des dossiers et les transitions de statut."""
 
 import uuid
 from dataclasses import dataclass
@@ -42,7 +42,7 @@ REACTIVATION_TARGET_STATUSES: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class ApplicationReviewResult:
-    """Committed outcome of an internal CompanyApplication approval or rejection."""
+    """Résultat validé d'une approbation ou d'un refus interne de CompanyApplication."""
 
     application: CompanyApplication
     company: Company
@@ -56,7 +56,7 @@ def _lock_company_actor_and_application(
     session_mfa_verified_at: object,
     required_permission: str,
 ) -> tuple[Company, User, CompanyApplication]:
-    """Lock Company -> User -> post-lock internal RBAC -> CompanyApplication (§3.7)."""
+    """Verrouille Company -> User -> RBAC interne post-verrou -> CompanyApplication (§3.7)."""
     company_id = (
         CompanyApplication.objects.filter(pk=application_id)
         .values_list("company_id", flat=True)
@@ -99,7 +99,7 @@ def _review_company_application(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> ApplicationReviewResult:
-    """Shared atomic review engine for onboarding and production upgrade applications."""
+    """Moteur atomique partagé de revue des dossiers d'onboarding et de passage en production."""
     cleaned_reason = rejection_reason.strip()
     if decision == "rejected" and not cleaned_reason:
         raise ApplicationStateError("Un motif de refus est obligatoire.")
@@ -190,7 +190,7 @@ def approve_onboarding_application(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> ApplicationReviewResult:
-    """Approve an onboarding application and move Company pending_validation -> sandbox (§7.1)."""
+    """Approuve un dossier d'onboarding et passe l'entreprise de pending_validation à sandbox."""
     return _review_company_application(
         application_id=application_id,
         actor_id=actor_id,
@@ -218,7 +218,7 @@ def reject_onboarding_application(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> ApplicationReviewResult:
-    """Reject an onboarding application while leaving Company in pending_validation (§7.1)."""
+    """Refuse un dossier d'onboarding tout en laissant l'entreprise en pending_validation."""
     return _review_company_application(
         application_id=application_id,
         actor_id=actor_id,
@@ -245,7 +245,7 @@ def approve_production_application(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> ApplicationReviewResult:
-    """Approve a production upgrade application and move Company sandbox -> active (§7.1)."""
+    """Approuve un dossier de passage en production et passe l'entreprise de sandbox à active."""
     return _review_company_application(
         application_id=application_id,
         actor_id=actor_id,
@@ -273,7 +273,7 @@ def reject_production_application(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> ApplicationReviewResult:
-    """Reject a production upgrade application while keeping Company in sandbox (§7.1)."""
+    """Refuse un dossier de passage en production tout en gardant l'entreprise en sandbox."""
     return _review_company_application(
         application_id=application_id,
         actor_id=actor_id,
@@ -300,7 +300,7 @@ def suspend_company(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> Company:
-    """Suspend a sandbox or active company under canonical Company -> User locking (§7.2)."""
+    """Suspend une entreprise sandbox ou active sous verrouillage canonique Company -> User."""
     cleaned_reason = reason.strip()
     if not cleaned_reason:
         raise InvalidCompanyTransitionError("Un motif de suspension est obligatoire.")
@@ -366,7 +366,7 @@ def reactivate_company(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> Company:
-    """Reactivate a suspended company into sandbox or active status (§7.2)."""
+    """Réactive une entreprise suspendue vers le statut sandbox ou active (§7.2)."""
     cleaned_reason = reason.strip()
     if target_status not in REACTIVATION_TARGET_STATUSES:
         raise InvalidCompanyTransitionError(

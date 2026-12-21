@@ -1,4 +1,4 @@
-"""Service layer for recording sanitized, UUID-validated append-only audit events."""
+"""Couche service pour l'enregistrement d'événements d'audit assainis et validés par UUID."""
 
 import uuid
 from collections.abc import Mapping
@@ -16,7 +16,7 @@ REDACTED_VALUE = "[REDACTED]"
 MAX_USER_AGENT_LENGTH = 512
 MAX_REQUEST_ID_LENGTH = 128
 
-# Explicit allowlist for hashed email fields (never raw emails).
+# Liste blanche explicite pour les champs d'e-mail haché (jamais d'e-mail en clair).
 ALLOWED_METADATA_KEYS = frozenset({"email_sha256", "email_hash"})
 
 SENSITIVE_EXACT_KEYS = frozenset({"email", "raw_email"})
@@ -38,21 +38,21 @@ SENSITIVE_KEY_PARTS = (
 
 
 class _ModelStateProtocol(Protocol):
-    """Minimal subset of Django ModelState needed to verify persistence."""
+    """Sous-ensemble minimal de ModelState Django requis pour vérifier la persistance."""
 
     adding: bool
 
 
 @runtime_checkable
 class PersistedEntity(Protocol):
-    """Protocol for any persisted Django model exposing a UUID primary key."""
+    """Protocole pour tout modèle Django persisté exposant une clé primaire UUID."""
 
     id: uuid.UUID
     _state: _ModelStateProtocol
 
 
 def _is_sensitive_key(key: str) -> bool:
-    """Return True when a metadata key may carry credentials, tokens, or raw PII."""
+    """Retourne True lorsqu'une clé de métadonnée peut contenir des secrets ou PII brutes."""
     normalized = str(key).strip().lower()
     if normalized in ALLOWED_METADATA_KEYS:
         return False
@@ -62,7 +62,7 @@ def _is_sensitive_key(key: str) -> bool:
 
 
 def _sanitize_value(value: Any) -> Any:
-    """Recursively sanitize nested mappings/sequences and coerce UUID/date values."""
+    """Assainit récursivement les mappings/séquences et convertit les UUID/dates."""
     if isinstance(value, Mapping):
         return sanitize_audit_metadata(value)
     if isinstance(value, (list, tuple)):
@@ -75,7 +75,7 @@ def _sanitize_value(value: Any) -> Any:
 
 
 def sanitize_audit_metadata(metadata: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Return a JSON-safe copy of metadata with sensitive keys recursively redacted."""
+    """Retourne une copie JSON sûre des métadonnées avec masquage récursif des clés sensibles."""
     if not metadata:
         return {}
 
@@ -94,7 +94,7 @@ def _extract_persisted_uuid(
     *,
     label: str,
 ) -> uuid.UUID | None:
-    """Extract and validate a UUID from a persisted entity or explicit UUID."""
+    """Extrait et valide un UUID à partir d'une entité persistée ou d'un UUID explicite."""
     if entity is None:
         return None
     if isinstance(entity, uuid.UUID):
@@ -114,7 +114,7 @@ def _validate_choice(
     value: str,
     enum_cls: type[AuditAction | AuditActorType | AuditOutcome],
 ) -> str:
-    """Validate that a string belongs to the expected TextChoices enumeration."""
+    """Valide qu'une chaîne appartient à l'énumération TextChoices attendue."""
     if value not in enum_cls.values:
         raise ValueError(f"Invalid {enum_cls.__name__} value: {value!r}.")
     return str(value)
@@ -135,7 +135,7 @@ def record_audit_event(
     user_agent: str = "",
     request_id: str = "",
 ) -> AuditLog:
-    """Validate inputs, sanitize metadata recursively, and append an AuditLog entry."""
+    """Valide les entrées, assainit récursivement les métadonnées et ajoute un AuditLog."""
     validated_action = _validate_choice(action, AuditAction)
     validated_actor_type = _validate_choice(actor_type, AuditActorType)
     validated_outcome = _validate_choice(outcome, AuditOutcome)

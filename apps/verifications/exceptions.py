@@ -1,8 +1,8 @@
-"""Domain exceptions for verification input validation, tenant scoping, and private storage."""
+"""Exceptions métier pour la validation, le cloisonnement tenant et le stockage privé."""
 
 
 class VerificationError(Exception):
-    """Base domain exception with a stable machine-readable error code."""
+    """Exception métier de base portant un code d'erreur stable exploitable par machine."""
 
     default_code = "VERIFICATION_ERROR"
     default_message = "Erreur lors du traitement de la vérification."
@@ -23,7 +23,7 @@ class VerificationError(Exception):
 
 
 class VerificationNotFoundError(VerificationError):
-    """Raised when a verification or document does not exist in the caller's tenant scope."""
+    """Levée lorsqu'une vérification ou un document est introuvable dans le périmètre tenant."""
 
     default_code = "VERIFICATION_NOT_FOUND"
     default_message = "Vérification introuvable."
@@ -31,7 +31,7 @@ class VerificationNotFoundError(VerificationError):
 
 
 class VerificationValidationError(VerificationError):
-    """Raised when verification metadata or an uploaded document fails security validation."""
+    """Levée lorsque les métadonnées ou le document envoyé échouent à la validation sécurité."""
 
     default_code = "INVALID_VERIFICATION_INPUT"
     default_message = "Les données ou le document fourni sont invalides."
@@ -39,7 +39,7 @@ class VerificationValidationError(VerificationError):
 
 
 class PrivateStorageError(VerificationError):
-    """Raised when private document storage configuration, path safety, or I/O fails."""
+    """Levée en cas d'erreur de configuration, de sûreté de chemin ou d'E/S du stockage privé."""
 
     default_code = "PRIVATE_STORAGE_ERROR"
     default_message = "Erreur de stockage privé du document."

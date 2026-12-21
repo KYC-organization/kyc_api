@@ -1,4 +1,4 @@
-"""Base Django settings shared across all SikaID environments."""
+"""Paramètres Django de base partagés entre tous les environnements SikaID."""
 
 from pathlib import Path
 from typing import Any
@@ -12,14 +12,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 env = environ.Env()
 
-# Load local .env file when present (never committed to Git).
+# Charge le fichier .env local s'il est présent (jamais commité dans Git).
 env_file = BASE_DIR / ".env"
 if env_file.is_file():
     env.read_env(env_file)
 
 
 def build_database_config(environment: environ.Env) -> dict[str, Any]:
-    """Build the default database dictionary from DATABASE_URL or POSTGRES_* vars."""
+    """Construit le dictionnaire de base par défaut depuis DATABASE_URL ou POSTGRES_*."""
     if environment("DATABASE_URL", default=""):
         db_config = environment.db("DATABASE_URL")
         db_config["CONN_MAX_AGE"] = environment.int("DB_CONN_MAX_AGE", default=60)
@@ -109,7 +109,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Sessions: 8h absolute cap, JSON-only serialization, explicit idle timeout handled in Step 6.
+# Sessions : plafond absolu de 8h, sérialisation JSON uniquement, inactivité en Étape 6.
 SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
 SESSION_COOKIE_AGE = 28800
 SESSION_SAVE_EVERY_REQUEST = False
@@ -129,7 +129,7 @@ PREAUTH_COOKIE_HTTPONLY = True
 PREAUTH_COOKIE_SAMESITE = "Lax"
 PREAUTH_COOKIE_SECURE = False
 
-# CORS: never allow wildcard origins on a credentialed API.
+# CORS : ne jamais autoriser les origines génériques sur une API authentifiée.
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS: list[str] = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_CREDENTIALS = True
@@ -137,12 +137,12 @@ CORS_ALLOW_HEADERS: list[str] = list(
     dict.fromkeys([*default_headers, "x-csrftoken", "content-type", "authorization"])
 )
 
-# Cryptographic settings for MFA TOTP secret storage and HMAC-SHA256 API key hashing.
+# Paramètres cryptographiques : chiffrement TOTP MFA et hachage HMAC-SHA256 des clés API.
 MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
 API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
 API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
 
-# Emails: SMTP by default; dev uses console and test uses locmem.
+# E-mails : SMTP par défaut ; console en dev et locmem en test.
 EMAIL_BACKEND: str = env(
     "EMAIL_BACKEND",
     default="django.core.mail.backends.smtp.EmailBackend",
@@ -157,12 +157,12 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Identity documents must stay in private storage, never exposed via public media URLs.
+# Les pièces d'identité restent en stockage privé, jamais exposées via des URL média.
 PRIVATE_STORAGE_ROOT = Path(
     env("PRIVATE_STORAGE_ROOT", default=str(BASE_DIR / "private_storage"))
 )
 
-# Verification document validation limits and provisional retention policy (Phase 3A).
+# Limites de validation documentaire et politique de rétention provisoire (Phase 3A).
 VERIFICATION_MAX_DOCUMENT_BYTES: int = env.int(
     "VERIFICATION_MAX_DOCUMENT_BYTES",
     default=5 * 1024 * 1024,
@@ -185,7 +185,7 @@ VERIFICATION_MAX_IMAGE_PIXELS: int = env.int(
     "VERIFICATION_MAX_IMAGE_PIXELS",
     default=25_000_000,
 )
-# Provisional retention duration (days); to confirm against applicable legal obligations.
+# Durée de rétention provisoire (jours) ; à confirmer selon les obligations légales.
 VERIFICATION_DOCUMENT_RETENTION_DAYS: int = env.int(
     "VERIFICATION_DOCUMENT_RETENTION_DAYS",
     default=30,

@@ -1,10 +1,10 @@
-"""AppConfig for the verifications application."""
+"""Configuration Django de l'application verifications."""
 
 from django.apps import AppConfig
 
 
 class VerificationsConfig(AppConfig):
-    """Django application configuration for document verifications."""
+    """Configuration de l'application Django pour les vérifications documentaires."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.verifications"

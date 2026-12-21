@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for the SikaID test suite."""
+"""Fixtures pytest partagées pour la suite de tests SikaID."""
 
 from collections.abc import Iterator
 
@@ -11,12 +11,12 @@ from apps.companies.services.seed import seed_rbac_reference_data
 
 @pytest.fixture
 def api_client() -> APIClient:
-    """Return an unauthenticated DRF APIClient instance."""
+    """Retourne une instance DRF APIClient non authentifiée."""
     return APIClient()
 
 
 def _uses_transactional_db(request: pytest.FixtureRequest) -> bool:
-    """Return True when the test requests a transactional (flushed) Django database."""
+    """Retourne True si le test demande une base Django transactionnelle (vidée)."""
     if "transactional_db" in request.fixturenames:
         return True
     marker = request.node.get_closest_marker("django_db")
@@ -27,12 +27,12 @@ def _uses_transactional_db(request: pytest.FixtureRequest) -> bool:
 
 @pytest.fixture(autouse=True)
 def ensure_rbac_reference_data_seeded(request: pytest.FixtureRequest) -> None:
-    """Seed RBAC and APIKeyScope reference data at SETUP of every transaction=True test.
+    """Amorce les données RBAC et APIKeyScope au setup de chaque test transaction=True.
 
-    Django flushes database tables at the teardown of a transaction=True test.
-    Seeding at setup (in addition to the post_migrate signal receivers) guarantees
-    canonical PlatformPermissions, protected internal Roles, and APIKeyScopes are
-    always available.
+    Django vide les tables de la base à la fin d'un test transaction=True.
+    Le réamorçage au setup (en plus des récepteurs du signal post_migrate) garantit
+    la disponibilité permanente des PlatformPermission canoniques, des rôles internes
+    protégés et des APIKeyScope.
     """
     if not _uses_transactional_db(request):
         return
@@ -43,7 +43,7 @@ def ensure_rbac_reference_data_seeded(request: pytest.FixtureRequest) -> None:
 
 @pytest.fixture(autouse=True)
 def flush_preauth_redis_db() -> Iterator[None]:
-    """Clear the dedicated pre-auth Redis database (/2) before and after every test."""
+    """Vide la base Redis dédiée au pré-auth (/2) avant et après chaque test."""
     from apps.users.services.preauth import get_preauth_redis_client
 
     client = get_preauth_redis_client()

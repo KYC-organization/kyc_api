@@ -1,1 +1,1 @@
-"""Users, authentication, sessions, and MFA application."""
+"""Application utilisateurs, authentification, sessions et MFA."""

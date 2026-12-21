@@ -1,4 +1,4 @@
-"""Redis pre-authentication challenge issuance, read, and cleanup service (§3.4.C)."""
+"""Service d'émission, lecture et nettoyage des challenges pré-auth Redis (§3.4.C)."""
 
 import hashlib
 import json
@@ -26,12 +26,12 @@ PREAUTH_TTL_BY_PURPOSE: dict[str, int] = {
 
 
 class PreAuthStorageUnavailableError(Exception):
-    """Raised when Redis is unavailable during pre-auth challenge issuance (fail-closed 503)."""
+    """Levée si Redis est indisponible lors d'un challenge pré-auth (fail-closed 503)."""
 
 
 @dataclass(frozen=True)
 class PreAuthChallenge:
-    """Ephemeral pre-auth challenge returned solely to set the HttpOnly cookie."""
+    """Challenge pré-auth éphémère retourné uniquement pour poser le cookie HttpOnly."""
 
     raw_token: str
     challenge_hash: str
@@ -48,17 +48,17 @@ class PreAuthChallenge:
 
 
 def hash_preauth_token(raw_token: str) -> str:
-    """Return the SHA-256 hex digest used as the Redis lookup key and PG ledger hash."""
+    """Retourne le condensat hex SHA-256 utilisé comme clé Redis et hash du registre PG."""
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def build_preauth_redis_key(challenge_hash: str) -> str:
-    """Build the namespaced Redis key for a hashed pre-auth token."""
+    """Construit la clé Redis préfixée pour un jeton pré-auth haché."""
     return f"{PREAUTH_KEY_PREFIX}{challenge_hash}"
 
 
 def get_preauth_redis_client() -> redis.Redis:
-    """Create a short-timeout Redis client for pre-auth challenge storage."""
+    """Crée un client Redis à timeout court pour le stockage des challenges pré-auth."""
     return redis.Redis.from_url(
         settings.PREAUTH_REDIS_URL,
         decode_responses=True,
@@ -74,7 +74,7 @@ def create_preauth_challenge(
     now: datetime | None = None,
     redis_client: Any = None,
 ) -> PreAuthChallenge:
-    """Issue a Redis pre-auth challenge bound to user.session_nonce (fail-closed on RedisError)."""
+    """Émet un challenge pré-auth Redis lié à user.session_nonce (fail-closed sur RedisError)."""
     ttl_seconds = PREAUTH_TTL_BY_PURPOSE.get(purpose)
     if ttl_seconds is None:
         raise ValueError(f"Unsupported pre-auth challenge purpose: {purpose!r}.")
@@ -118,7 +118,7 @@ def attach_preauth_cookie(
     response: HttpResponseBase,
     challenge: PreAuthChallenge,
 ) -> None:
-    """Attach the scoped HttpOnly sikaid_preauth cookie to an HTTP response (§3.8)."""
+    """Attache le cookie HttpOnly cloisonné sikaid_preauth à une réponse HTTP (§3.8)."""
     response.set_cookie(
         key=settings.PREAUTH_COOKIE_NAME,
         value=challenge.raw_token,
@@ -136,7 +136,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PreAuthChallengeData:
-    """Parsed Redis pre-authentication challenge payload."""
+    """Charge utile JSON analysée d'un challenge pré-authentification Redis."""
 
     challenge_hash: str
     user_id: uuid.UUID
@@ -152,7 +152,7 @@ def _parse_challenge_payload(
     challenge_hash: str,
     raw_payload: str,
 ) -> PreAuthChallengeData | None:
-    """Decode and validate a JSON pre-auth payload read from Redis."""
+    """Décode et valide une charge utile pré-auth JSON lue depuis Redis."""
     try:
         data = json.loads(raw_payload)
         user_id = uuid.UUID(str(data["user_id"]))
@@ -186,7 +186,7 @@ def read_preauth_challenge(
     *,
     redis_client: Any = None,
 ) -> PreAuthChallengeData | None:
-    """Read a pre-auth challenge from Redis; raise PreAuthStorageUnavailableError on RedisError."""
+    """Lit un challenge pré-auth depuis Redis ; lève PreAuthStorageUnavailableError si erreur."""
     if not raw_token:
         return None
 
@@ -209,14 +209,14 @@ def delete_preauth_challenge_best_effort(
     *,
     redis_client: Any = None,
 ) -> bool:
-    """Delete a pre-auth key from Redis without failing the caller if Redis errors out."""
+    """Supprime une clé pré-auth dans Redis au mieux sans faire échouer l'appelant."""
     client = redis_client or get_preauth_redis_client()
     try:
         client.delete(build_preauth_redis_key(challenge_hash))
         return True
     except redis.RedisError:
         logger.warning(
-            "Best-effort Redis delete failed for pre-auth challenge hash prefix %s.",
+            "Échec de la suppression Redis best-effort pour le préfixe de hash pré-auth %s.",
             challenge_hash[:8],
         )
         return False
@@ -228,7 +228,7 @@ def increment_preauth_attempts_best_effort(
     max_attempts: int = 5,
     redis_client: Any = None,
 ) -> None:
-    """Increment the fast Redis attempts guard best-effort (PostgreSQL remains authoritative)."""
+    """Incrémente le compteur Redis de tentatives au mieux (PostgreSQL reste autoritaire)."""
     key = build_preauth_redis_key(challenge_hash)
     client = redis_client or get_preauth_redis_client()
     try:
@@ -246,13 +246,13 @@ def increment_preauth_attempts_best_effort(
             client.set(key, json.dumps(data), ex=remaining_ttl)
     except (redis.RedisError, ValueError, TypeError):
         logger.warning(
-            "Best-effort Redis attempts update failed for pre-auth challenge hash prefix %s.",
+            "Échec de mise à jour Redis des tentatives pour le préfixe de hash pré-auth %s.",
             challenge_hash[:8],
         )
 
 
 def clear_preauth_cookie(response: HttpResponseBase) -> None:
-    """Clear the scoped HttpOnly sikaid_preauth cookie on an HTTP response (§3.8)."""
+    """Supprime le cookie HttpOnly cloisonné sikaid_preauth d'une réponse HTTP (§3.8)."""
     response.delete_cookie(
         key=settings.PREAUTH_COOKIE_NAME,
         path=settings.PREAUTH_COOKIE_PATH,

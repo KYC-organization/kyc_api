@@ -1,4 +1,4 @@
-"""Creation of the 4 protected tenant system roles per company (§5.1, §5.2)."""
+"""Création des 4 rôles système tenant protégés par entreprise (§5.1, §5.2)."""
 
 from dataclasses import dataclass
 
@@ -10,10 +10,10 @@ from apps.companies.models import (
     RolePermission,
 )
 
-# Phase 2 minimal read-only permission sets for Analyst and Viewer (documented in report):
-# - Analyst: extended read-only visibility across company, members, roles, API keys, audit logs
-#   (Phase 4 will extend Analyst with verification operational permissions).
-# - Viewer: strict minimal read-only visibility (company profile and member directory only).
+# Jeux minimaux en lecture seule en Phase 2 pour Analyst et Viewer (documentés dans le rapport) :
+# - Analyst : visibilité lecture seule étendue sur entreprise, membres, rôles, clés API et audit
+#   (la Phase 4 étendra Analyst avec les permissions opérationnelles de vérification).
+# - Viewer : visibilité lecture seule minimale stricte (profil entreprise et annuaire membres).
 ANALYST_PERMISSION_CODES: frozenset[str] = frozenset(
     {
         "company.read",
@@ -33,7 +33,7 @@ VIEWER_PERMISSION_CODES: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class TenantSystemRoleSpec:
-    """Declarative specification of a protected per-company tenant system role."""
+    """Spécification déclarative d'un rôle système tenant protégé par entreprise."""
 
     code: str
     name: str
@@ -68,7 +68,7 @@ def _select_permissions_for_role(
     role_code: str,
     tenant_permissions: list[PlatformPermission],
 ) -> list[PlatformPermission]:
-    """Select the exact tenant PlatformPermission instances belonging to a system role."""
+    """Sélectionne les instances PlatformPermission tenant exactes d'un rôle système."""
     if role_code == "owner":
         return list(tenant_permissions)
     if role_code == "admin":
@@ -81,7 +81,7 @@ def _select_permissions_for_role(
 
 
 def create_tenant_system_roles(company: Company) -> dict[str, Role]:
-    """Create the 4 protected system roles (owner, admin, analyst, viewer) and RolePermissions."""
+    """Crée les 4 rôles système protégés (owner, admin, analyst, viewer) et leurs RolePermission."""
     tenant_permissions = list(
         PlatformPermission.objects.filter(scope=RBACScope.TENANT, is_active=True).order_by("code")
     )

@@ -1,4 +1,4 @@
-"""Break-glass CLI command to recover SikaID internal_super_admin access (§5.4 B)."""
+"""Commande CLI break-glass de récupération d'accès internal_super_admin SikaID (§5.4 B)."""
 
 import os
 import uuid
@@ -29,7 +29,7 @@ BREAK_GLASS_ENV_VAR = "SIKAID_BREAK_GLASS_ENABLED"
 
 
 def _assert_break_glass_enabled() -> None:
-    """Require explicit ephemeral SIKAID_BREAK_GLASS_ENABLED=true env var (§5.4 B)."""
+    """Exige explicitement la variable d'environnement SIKAID_BREAK_GLASS_ENABLED=true (§5.4 B)."""
     flag = os.environ.get(BREAK_GLASS_ENV_VAR, "").strip().lower()
     if flag != "true":
         raise CommandError(
@@ -39,7 +39,7 @@ def _assert_break_glass_enabled() -> None:
 
 
 def _assert_bootstrap_already_completed(super_admin_role: Role) -> None:
-    """Reject recovery if the initial bootstrap has never been executed (§5.4 B)."""
+    """Refuse la récupération si le bootstrap initial n'a jamais été exécuté (§5.4 B)."""
     if not InternalRoleAssignment.objects.filter(role=super_admin_role).exists():
         raise CommandError(
             "Le bootstrap initial n'a jamais été exécuté. "
@@ -54,7 +54,7 @@ def _execute_reset_mfa(
     reason: str,
     os_operator: str,
 ) -> User:
-    """Reset MFA, invalidate recovery codes, and rotate session_nonce for an active super admin."""
+    """Réinitialise le MFA, invalide les codes de secours et fait tourner session_nonce."""
     normalized_email = normalize_and_validate_email(email)
     now = timezone.now()
 
@@ -140,7 +140,7 @@ def _execute_replace_admin(
     reason: str,
     os_operator: str,
 ) -> User:
-    """Create a replacement internal_super_admin FIRST, then optionally revoke the old admin."""
+    """Crée d'abord un internal_super_admin de remplacement, puis révoque l'ancien si demandé."""
     normalized_new_email = normalize_and_validate_email(new_email)
     normalized_old_email = (
         normalize_and_validate_email(revoke_email) if revoke_email else None
@@ -192,7 +192,7 @@ def _execute_replace_admin(
             new_user.set_password(raw_password)
             new_user.save()
 
-            # Ordered writes: activate replacement BEFORE revoking old super admin (§5.4 B).
+            # Écritures ordonnées : activer le remplaçant AVANT de révoquer l'ancien (§5.4 B).
             InternalRoleAssignment.objects.create(
                 user=new_user,
                 role=super_admin_role,
@@ -260,7 +260,7 @@ def _execute_replace_admin(
 
 
 class Command(BaseCommand):
-    """Break-glass recovery CLI command for internal_super_admin accounts (§5.4 B)."""
+    """Commande CLI break-glass de récupération des comptes internal_super_admin (§5.4 B)."""
 
     help = (
         "Break-glass recovery for internal_super_admin (requires SIKAID_BREAK_GLASS_ENABLED=true, "
@@ -268,7 +268,7 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
-        """Define mutually exclusive break-glass modes without ever exposing --password."""
+        """Définit les modes break-glass mutuellement exclusifs sans jamais exposer --password."""
         parser.add_argument(
             "--mode",
             required=True,
@@ -319,7 +319,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        """Validate break-glass pre-checks and dispatch the selected recovery mode."""
+        """Valide les préconditions break-glass et exécute le mode de récupération choisi."""
         _assert_break_glass_enabled()
 
         incident_ref = (options.get("incident_ref") or "").strip()

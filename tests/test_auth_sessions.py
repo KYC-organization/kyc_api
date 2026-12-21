@@ -1,4 +1,4 @@
-"""PostgreSQL 16 + Redis tests for Étape 6A: sessions, timeouts, MFA policy, CSRF, and login."""
+"""Tests PostgreSQL 16 + Redis (Étape 6A) : sessions, timeouts, politique MFA, CSRF, login."""
 
 import json
 import uuid
@@ -46,23 +46,23 @@ from apps.users.services.preauth import (
 from apps.users.services.sessions import SESSION_ABSOLUTE_TIMEOUT_SECONDS
 
 # ---------------------------------------------------------------------------
-# Test-only probe views & URLconf (never mounted in production config.urls)
+# Vues sondes et URLconf réservées aux tests (jamais montées dans config.urls)
 # ---------------------------------------------------------------------------
 
 
 def _status_probe_view(request: HttpRequest, status_code: int) -> HttpResponse:
-    """Return a plain response with the requested HTTP status code."""
+    """Retourne une réponse simple avec le code de statut HTTP demandé."""
     return HttpResponse(status=status_code)
 
 
 @skip_idle_touch
 def _skip_decorated_probe_view(request: HttpRequest) -> HttpResponse:
-    """Function view decorated with @skip_idle_touch."""
+    """Vue fonction décorée avec @skip_idle_touch."""
     return HttpResponse(status=200)
 
 
 class _SkipClassAttrProbeView(APIView):
-    """DRF APIView declaring skip_idle_touch = True as a class attribute."""
+    """APIView DRF déclarant skip_idle_touch = True comme attribut de classe."""
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated]
@@ -73,7 +73,7 @@ class _SkipClassAttrProbeView(APIView):
 
 
 class _MfaProtectedProbeView(APIView):
-    """DRF APIView protected by IsAuthenticated + RequireMFAIfMandatory."""
+    """APIView DRF protégée par IsAuthenticated + RequireMFAIfMandatory."""
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated, RequireMFAIfMandatory]
@@ -93,7 +93,7 @@ urlpatterns = [
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Fonctions utilitaires
 # ---------------------------------------------------------------------------
 
 
@@ -103,7 +103,7 @@ def _create_user(
     password: str = "StrongPassphrase!123",
     is_active: bool = True,
 ) -> User:
-    """Create a persisted User with a unique normalized email."""
+    """Crée en base un User avec un email normalisé unique."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@example.com",
         password=password,
@@ -113,7 +113,7 @@ def _create_user(
 
 
 def _create_company(prefix: str = "auth-co", *, status: str = CompanyStatus.ACTIVE) -> Company:
-    """Create a persisted Company with the requested status."""
+    """Crée en base une Company avec le statut demandé."""
     suffix = uuid.uuid4().hex[:8]
     return Company.objects.create(
         name=f"Company {prefix} {suffix}",
@@ -129,7 +129,7 @@ def _assign_tenant_role(
     code: str,
     status: str = MembershipStatus.ACTIVE,
 ) -> Membership:
-    """Create or fetch a tenant role and bind it to the user."""
+    """Crée ou récupère un rôle tenant et l'associe à l'utilisateur."""
     role, _ = Role.objects.get_or_create(
         company=company,
         code=code,
@@ -151,7 +151,7 @@ def _assign_tenant_role(
 
 
 def _get_csrf_headers(client: APIClient) -> dict[str, str]:
-    """Fetch GET /api/v1/auth/csrf and return the X-CSRFToken header dict."""
+    """Appelle GET /api/v1/auth/csrf et retourne le dictionnaire d'en-tête X-CSRFToken."""
     resp = client.get("/api/v1/auth/csrf")
     assert resp.status_code == 200
     assert resp["Cache-Control"] == "no-store"
@@ -161,7 +161,7 @@ def _get_csrf_headers(client: APIClient) -> dict[str, str]:
 
 
 def _login_session_user(client: APIClient, user: User, password: str) -> None:
-    """Authenticate a non-MFA user via POST /api/v1/auth/login with valid CSRF."""
+    """Authentifie un utilisateur sans MFA via POST /api/v1/auth/login avec CSRF valide."""
     headers = _get_csrf_headers(client)
     resp = client.post(
         "/api/v1/auth/login",
@@ -175,26 +175,26 @@ def _login_session_user(client: APIClient, user: User, password: str) -> None:
 
 @pytest.fixture(autouse=True)
 def _clear_throttle_cache() -> None:
-    """Ensure DRF throttle counters start clean for every test."""
+    """Garantit des compteurs de throttle DRF vierges au début de chaque test."""
     cache.clear()
 
 
 # ---------------------------------------------------------------------------
-# §3.3 Mandatory MFA Policy (multi-company & closed company cases)
+# §3.3 Politique MFA obligatoire (cas multi-entreprises et entreprise clôturée)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_user_requires_mandatory_mfa_all_multi_company_and_internal_cases() -> None:
-    """Verify §3.3 mandatory MFA rules across internal roles, tenant roles, and closed companies."""
+    """Vérifie les règles MFA obligatoire §3.3 (rôles internes, tenant, entreprises closes)."""
     support_role = Role.objects.get(code="internal_support", company__isnull=True)
 
-    # 1. Plain user with no roles -> False.
+    # 1. Utilisateur simple sans rôle -> False.
     plain_user = _create_user("plain")
     assert user_requires_mandatory_mfa(plain_user) is False
     assert is_mfa_mandatory_for_user(plain_user) is False
 
-    # 2. Active internal role -> True; suspended/revoked internal role -> False.
+    # 2. Rôle interne actif -> True ; rôle interne suspendu/révoqué -> False.
     internal_user = _create_user("internal")
     assignment = InternalRoleAssignment.objects.create(
         user=internal_user,
@@ -215,7 +215,7 @@ def test_user_requires_mandatory_mfa_all_multi_company_and_internal_cases() -> N
     )
     assert is_mfa_mandatory_for_user(internal_user) is False
 
-    # 3. Owner on any non-closed status + Viewer on B -> True.
+    # 3. Owner sur tout statut non clôturé + Viewer sur B -> True.
     for status_val in (
         CompanyStatus.PENDING_VALIDATION,
         CompanyStatus.SANDBOX,
@@ -229,7 +229,7 @@ def test_user_requires_mandatory_mfa_all_multi_company_and_internal_cases() -> N
         _assign_tenant_role(co_b, u, code="viewer")
         assert is_mfa_mandatory_for_user(u) is True
 
-    # 4. Owner on closed A + Viewer on active B (no active internal role) -> False.
+    # 4. Owner sur A clôturée + Viewer sur B active (sans rôle interne actif) -> False.
     closed_owner = _create_user("closed-owner")
     co_closed = _create_company("closed", status=CompanyStatus.CLOSED)
     co_active = _create_company("active-viewer", status=CompanyStatus.ACTIVE)
@@ -237,12 +237,12 @@ def test_user_requires_mandatory_mfa_all_multi_company_and_internal_cases() -> N
     _assign_tenant_role(co_active, closed_owner, code="viewer")
     assert is_mfa_mandatory_for_user(closed_owner) is False
 
-    # 5. Owner on closed A + Admin on sandbox B -> True.
+    # 5. Owner sur A clôturée + Admin sur B sandbox -> True.
     co_sandbox = _create_company("sandbox-admin", status=CompanyStatus.SANDBOX)
     _assign_tenant_role(co_sandbox, closed_owner, code="admin")
     assert is_mfa_mandatory_for_user(closed_owner) is True
 
-    # 6. Owner on closed A + active internal role -> True.
+    # 6. Owner sur A clôturée + rôle interne actif -> True.
     closed_internal = _create_user("closed-internal")
     _assign_tenant_role(co_closed, closed_internal, code="owner")
     InternalRoleAssignment.objects.create(
@@ -254,17 +254,17 @@ def test_user_requires_mandatory_mfa_all_multi_company_and_internal_cases() -> N
 
 
 # ---------------------------------------------------------------------------
-# §6 Login (4 cases), CSRF, Anti-Enumeration, Throttling & Fail-Closed Redis
+# §6 Connexion (4 cas), CSRF, anti-énumération, throttling et Redis fail-closed
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_csrf_enforced_on_login_and_logout() -> None:
-    """POST /api/v1/auth/login and logout require valid CSRF token when CSRF checks are enabled."""
+    """POST /api/v1/auth/login et logout exigent un jeton CSRF valide quand CSRF est actif."""
     client = APIClient(enforce_csrf_checks=True)
     user = _create_user("csrf-user", password="CsrfPassword!123")
 
-    # Missing CSRF token -> 403.
+    # Jeton CSRF absent -> 403.
     resp_login = client.post(
         "/api/v1/auth/login",
         {"email": user.email, "password": "CsrfPassword!123"},
@@ -275,7 +275,7 @@ def test_csrf_enforced_on_login_and_logout() -> None:
     resp_logout = client.post("/api/v1/auth/logout")
     assert resp_logout.status_code == 403
 
-    # With token from GET /api/v1/auth/csrf -> succeeds.
+    # Avec le jeton issu de GET /api/v1/auth/csrf -> succès.
     headers = _get_csrf_headers(client)
     ok_login = client.post(
         "/api/v1/auth/login",
@@ -286,7 +286,7 @@ def test_csrf_enforced_on_login_and_logout() -> None:
     assert ok_login.status_code == 200
     assert ok_login.json() == {"next_step": "authenticated"}
 
-    # Re-fetch CSRF token after login() rotated session/CSRF context.
+    # Recharge le jeton CSRF après la rotation de session/CSRF par login().
     logout_headers = _get_csrf_headers(client)
     ok_logout = client.post("/api/v1/auth/logout", **logout_headers)
     assert ok_logout.status_code == 204
@@ -294,7 +294,7 @@ def test_csrf_enforced_on_login_and_logout() -> None:
 
 @pytest.mark.django_db
 def test_login_case_1_anti_enumeration_audit_hash_only_and_throttling() -> None:
-    """Invalid password, unknown email, and inactive user return 401 without leaking raw email."""
+    """Mot de passe faux, email inconnu et compte inactif renvoient 401 sans fuite d'email."""
     client = APIClient()
     active_user = _create_user("victim", password="RealPassword!123", is_active=True)
     inactive_user = _create_user("inactive", password="RealPassword!123", is_active=False)
@@ -326,7 +326,7 @@ def test_login_case_1_anti_enumeration_audit_hash_only_and_throttling() -> None:
         assert settings.SESSION_COOKIE_NAME not in resp.cookies
         assert settings.PREAUTH_COOKIE_NAME not in resp.cookies
 
-    # AuditLog must NEVER contain raw email or password, only SHA-256 of normalized email.
+    # AuditLog ne doit JAMAIS contenir d'email brut ni mot de passe, seul SHA-256 normalisé.
     expected_hash = hash_email_for_audit(unknown_email.strip().lower())
     failed_audits = list(
         AuditLog.objects.filter(action=AuditAction.AUTH_LOGIN, outcome=AuditOutcome.FAILURE)
@@ -339,7 +339,7 @@ def test_login_case_1_anti_enumeration_audit_hash_only_and_throttling() -> None:
         assert active_user.email not in raw_meta
         assert "realpassword" not in raw_meta
 
-    # Throttling per normalized email (mixed case + whitespace hits the same bucket -> 429).
+    # Throttle par email normalisé (casse mixte + espaces tombent dans le même seau -> 429).
     cache.clear()
     throttled_email = f"Throttle.{uuid.uuid4().hex[:6]}@Example.COM"
     statuses = []
@@ -358,7 +358,7 @@ def test_login_case_1_anti_enumeration_audit_hash_only_and_throttling() -> None:
 
 @pytest.mark.django_db
 def test_login_case_2_enabled_mfa_issues_preauth_verify_and_fails_closed_on_redis_error() -> None:
-    """Case 2: enabled MFA opens NO session, stores Redis mfa_verify (300s), fails closed 503."""
+    """Cas 2 : MFA active sans session, Redis mfa_verify (300 s), fail-closed 503."""
     client = APIClient()
     user = _create_user("mfa-enabled", password="ValidPassword!123")
     UserMFA.objects.create(
@@ -396,7 +396,7 @@ def test_login_case_2_enabled_mfa_issues_preauth_verify_and_fails_closed_on_redi
     assert 0 < ttl <= 300
     redis_client.delete(redis_key)
 
-    # Redis outage -> fail-closed 503, no session, no preauth cookie.
+    # Panne Redis -> fail-closed 503, aucune session, aucun cookie pré-auth.
     fresh_client = APIClient()
     with patch(
         "apps.users.services.preauth.get_preauth_redis_client",
@@ -415,7 +415,7 @@ def test_login_case_2_enabled_mfa_issues_preauth_verify_and_fails_closed_on_redi
 
 @pytest.mark.django_db
 def test_login_case_3_mandatory_mfa_without_enabled_mfa_issues_enrollment_challenge() -> None:
-    """Case 3: mandatory MFA without enabled MFA opens no session and issues 600s enrollment."""
+    """Cas 3 : MFA obligatoire sans MFA active ouvre 0 session et émet enrollment 600 s."""
     client = APIClient()
     owner = _create_user("mandatory-owner", password="ValidPassword!123")
     company = _create_company("mandatory", status=CompanyStatus.ACTIVE)
@@ -444,21 +444,21 @@ def test_login_case_3_mandatory_mfa_without_enabled_mfa_issues_enrollment_challe
 
 
 class _FailingRedisClient:
-    """Stub Redis client raising RedisError to verify fail-closed 503 behavior."""
+    """Client Redis factice levant RedisError pour vérifier le comportement fail-closed 503."""
 
     def set(self, *args: object, **kwargs: object) -> None:
         raise redis.ConnectionError("Simulated Redis outage")
 
 
 # ---------------------------------------------------------------------------
-# §3.2 SessionTimeoutMiddleware, Allowlist, skip_idle_touch & Logout
+# §3.2 SessionTimeoutMiddleware, liste blanche, skip_idle_touch et déconnexion
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_session_timeouts_throttling_json_serializer_and_logout_no_resurrection() -> None:
-    """Verify 8h absolute cap, 30m idle timeout, 60s throttle, JSONSerializer, and logout."""
+    """Vérifie plafond absolu 8 h, idle 30 min, throttle 60 s, JSONSerializer et logout."""
     client = APIClient()
     user = _create_user("sess-user", password="ValidPassword!123")
     base_time = timezone.now()
@@ -475,42 +475,42 @@ def test_session_timeouts_throttling_json_serializer_and_logout_no_resurrection(
         session_data["session_absolute_expires_at"] - session_data["session_created_at"]
         == SESSION_ABSOLUTE_TIMEOUT_SECONDS
     )
-    # Verify 100% JSONSerializer compatibility.
+    # Vérifie une compatibilité totale avec JSONSerializer.
     serialized = JSONSerializer().dumps(session_data)
     assert JSONSerializer().loads(serialized) == session_data
 
-    # +30s: below 60s throttle -> last_activity_at MUST NOT change.
+    # +30 s : sous le throttle 60 s -> last_activity_at NE DOIT PAS changer.
     t_30 = base_time + timedelta(seconds=30)
     with patch("django.utils.timezone.now", return_value=t_30):
         r30 = client.get("/test-probe/status/200/")
     assert r30.status_code == 200
     assert client.session["last_activity_at"] == int(base_time.timestamp())
 
-    # +65s: >= 60s throttle -> last_activity_at refreshes.
+    # +65 s : >= throttle 60 s -> last_activity_at est rafraîchi.
     t_65 = base_time + timedelta(seconds=65)
     with patch("django.utils.timezone.now", return_value=t_65):
         r65 = client.get("/test-probe/status/200/")
     assert r65.status_code == 200
     assert client.session["last_activity_at"] == int(t_65.timestamp())
 
-    # Exempt endpoints (/api/v1/health, /api/v1/auth/csrf) do NOT touch last_activity_at.
+    # Les endpoints exemptés (/api/v1/health, /api/v1/auth/csrf) ne touchent pas l'activité.
     t_200 = base_time + timedelta(seconds=200)
     with patch("django.utils.timezone.now", return_value=t_200):
         assert client.get("/api/v1/health").status_code == 200
         assert client.get("/api/v1/auth/csrf").status_code == 200
     assert client.session["last_activity_at"] == int(t_65.timestamp())
 
-    # Logout at +200s -> 204, session flushed, NEVER resurrected by middleware.
+    # Logout à +200 s -> 204, session purgée, JAMAIS ressuscitée par le middleware.
     with patch("django.utils.timezone.now", return_value=t_200):
         logout_resp = client.post("/api/v1/auth/logout")
     assert logout_resp.status_code == 204
     assert "last_activity_at" not in client.session
     assert "_auth_user_id" not in client.session
 
-    # Idempotent logout on already logged-out session -> 204.
+    # Logout idempotent sur session déjà déconnectée -> 204.
     assert client.post("/api/v1/auth/logout").status_code == 204
 
-    # Idle timeout (> 30 min = 1801s) -> 401 SESSION_IDLE_TIMEOUT + no-store + flushed.
+    # Timeout d'inactivité (> 30 min = 1801 s) -> 401 SESSION_IDLE_TIMEOUT + no-store.
     with patch("django.utils.timezone.now", return_value=base_time):
         _login_session_user(client, user, "ValidPassword!123")
     with patch("django.utils.timezone.now", return_value=base_time + timedelta(seconds=1801)):
@@ -520,7 +520,7 @@ def test_session_timeouts_throttling_json_serializer_and_logout_no_resurrection(
     assert idle_resp["Cache-Control"] == "no-store"
     assert "_auth_user_id" not in client.session
 
-    # Absolute timeout (8h = 28800s) even if last_activity_at was recent -> 401 SESSION_EXPIRED.
+    # Timeout absolu (8 h = 28800 s) même avec activité récente -> 401 SESSION_EXPIRED.
     with patch("django.utils.timezone.now", return_value=base_time):
         _login_session_user(client, user, "ValidPassword!123")
     session = client.session
@@ -528,7 +528,7 @@ def test_session_timeouts_throttling_json_serializer_and_logout_no_resurrection(
     session.save()
 
     with patch("django.utils.timezone.now", return_value=base_time + timedelta(seconds=28800)):
-        # Logout remains idempotent (204) even on an expired session, so test status probe first.
+        # Logout reste idempotent (204) même expiré : on teste la sonde de statut d'abord.
         abs_resp = client.get("/test-probe/status/200/")
     assert abs_resp.status_code == 401
     assert abs_resp.json()["code"] == "SESSION_EXPIRED"
@@ -540,7 +540,7 @@ def test_session_timeouts_throttling_json_serializer_and_logout_no_resurrection(
 @override_settings(ROOT_URLCONF=__name__)
 @pytest.mark.parametrize("status_code", [200, 201, 204, 302, 400, 404, 405, 409, 422])
 def test_idle_touch_allowlist_refreshes_last_activity(status_code: int) -> None:
-    """All allowlisted HTTP status codes refresh last_activity_at after >= 60s."""
+    """Tous les codes HTTP en liste blanche rafraîchissent last_activity_at après >= 60 s."""
     client = APIClient()
     user = _create_user(f"allow-{status_code}", password="ValidPassword!123")
     base_time = timezone.now()
@@ -565,7 +565,7 @@ def test_idle_touch_allowlist_refreshes_last_activity(status_code: int) -> None:
 def test_idle_touch_non_allowlisted_status_never_refreshes_last_activity(
     status_code: int,
 ) -> None:
-    """Deny-by-default: non-allowlisted HTTP status codes NEVER refresh last_activity_at."""
+    """Refus par défaut : les codes HTTP hors liste blanche ne rafraîchissent JAMAIS."""
     client = APIClient()
     user = _create_user(f"deny-{status_code}", password="ValidPassword!123")
     base_time = timezone.now()
@@ -584,7 +584,7 @@ def test_idle_touch_non_allowlisted_status_never_refreshes_last_activity(
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_skip_idle_touch_decorator_and_drf_class_attribute() -> None:
-    """Both @skip_idle_touch and DRF skip_idle_touch = True prevent last_activity_at updates."""
+    """@skip_idle_touch et DRF skip_idle_touch = True empêchent la mise à jour d'activité."""
     client = APIClient()
     user = _create_user("skip-idle", password="ValidPassword!123")
     base_time = timezone.now()
@@ -603,14 +603,14 @@ def test_skip_idle_touch_decorator_and_drf_class_attribute() -> None:
 
 
 # ---------------------------------------------------------------------------
-# RequireMFAIfMandatory DRF Permission
+# Permission DRF RequireMFAIfMandatory
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_require_mfa_if_mandatory_permission_behavior() -> None:
-    """Allow non-mandatory users; require enabled MFA + integer mfa_verified_at when mandatory."""
+    """Autorise hors MFA obligatoire ; exige MFA active + mfa_verified_at entier sinon."""
     client = APIClient()
     user = _create_user("mfa-perm", password="ValidPassword!123")
     company = _create_company("mfa-perm", status=CompanyStatus.ACTIVE)
@@ -620,11 +620,11 @@ def test_require_mfa_if_mandatory_permission_behavior() -> None:
     with patch("django.utils.timezone.now", return_value=base_time):
         _login_session_user(client, user, "ValidPassword!123")
 
-    # Viewer (MFA not mandatory) passes without mfa_verified_at.
+    # Viewer (MFA non obligatoire) passe sans mfa_verified_at.
     assert client.get("/test-probe/mfa-protected/").status_code == 200
 
-    # Promote to Owner -> MFA now mandatory; session without mfa_verified_at gets 403 MFA_REQUIRED
-    # and MUST NOT refresh last_activity_at.
+    # Promotion Owner -> MFA obligatoire ; session sans mfa_verified_at -> 403 MFA_REQUIRED
+    # et NE DOIT PAS rafraîchir last_activity_at.
     owner_role, _ = Role.objects.get_or_create(
         company=company,
         code="owner",
@@ -639,20 +639,20 @@ def test_require_mfa_if_mandatory_permission_behavior() -> None:
     assert denied_resp.json()["code"] == "MFA_REQUIRED"
     assert client.session["last_activity_at"] == int(base_time.timestamp())
 
-    # Non-integer mfa_verified_at (bool or str) is rejected.
+    # Un mfa_verified_at non entier (bool ou str) est rejeté.
     for bad_val in ("2026-12-20T00:00:00Z", True):
         sess = client.session
         sess["mfa_verified_at"] = bad_val
         sess.save()
         assert client.get("/test-probe/mfa-protected/").status_code == 403
 
-    # Integer mfa_verified_at without enabled UserMFA in DB -> still 403 (defense in depth).
+    # mfa_verified_at entier sans UserMFA actif en base -> toujours 403 (défense en prof.).
     sess = client.session
     sess["mfa_verified_at"] = int(base_time.timestamp())
     sess.save()
     assert client.get("/test-probe/mfa-protected/").status_code == 403
 
-    # With UserMFA(status="enabled") AND integer mfa_verified_at -> 200 OK.
+    # Avec UserMFA(status="enabled") ET mfa_verified_at entier -> 200 OK.
     UserMFA.objects.create(
         user=user,
         status=MFAStatus.ENABLED,

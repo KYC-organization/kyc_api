@@ -1,1 +1,1 @@
-"""Environment-specific Django settings package (base, dev, test, prod)."""
+"""Paquet des paramètres Django par environnement (base, dev, test, prod)."""

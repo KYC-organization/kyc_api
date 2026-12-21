@@ -1,4 +1,4 @@
-"""Company team invitation lifecycle services with removed-membership reactivation (§5.2)."""
+"""Services du cycle de vie des invitations d'équipe avec réactivation d'adhésion (§5.2)."""
 
 import hashlib
 import secrets
@@ -50,7 +50,7 @@ PRIVILEGED_TENANT_ROLE_CODES: frozenset[str] = frozenset({"owner", "admin"})
 
 @dataclass(frozen=True)
 class InvitationAcceptanceResult:
-    """Result of accepting an invitation, including mandatory MFA session invalidation flags."""
+    """Résultat de l'acceptation d'une invitation, incluant les drapeaux d'invalidation MFA."""
 
     membership: Membership
     reactivated: bool
@@ -59,12 +59,12 @@ class InvitationAcceptanceResult:
 
 
 def hash_invitation_token(raw_token: str) -> str:
-    """Return the SHA-256 hex digest persisted on Invitation.token_hash."""
+    """Retourne l'empreinte hexadécimale SHA-256 persistée dans Invitation.token_hash."""
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for pure integer timestamps (excluding bool)."""
+    """Retourne True uniquement pour des horodatages entiers purs (hors booléens)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -73,7 +73,7 @@ def assert_actor_can_assign_role(
     actor_permissions: frozenset[str],
     target_role: Role,
 ) -> None:
-    """Enforce §5.2 Owner/Admin assignment rules and strict non-escalation on target_role."""
+    """Applique les règles §5.2 d'attribution Owner/Admin et de non-escalade sur target_role."""
     if target_role.code == "owner" and "members.manage_owners" not in actor_permissions:
         raise RoleEscalationError("Seul un Owner peut attribuer ou gérer le rôle Owner.")
     if target_role.code == "admin" and "members.assign_admin" not in actor_permissions:
@@ -98,7 +98,7 @@ def create_invitation(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> Invitation:
-    """Create a pending SHA-256 invitation in sandbox/active and dispatch email via Celery."""
+    """Crée une invitation SHA-256 en sandbox/active et planifie l'envoi d'email via Celery."""
     current_time = now or timezone.now()
     normalized_email = normalize_email_address(email)
 
@@ -192,7 +192,7 @@ def revoke_invitation(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> Invitation:
-    """Revoke a pending company invitation under canonical Company -> User -> Invitation locks."""
+    """Révoque une invitation en attente sous verrous canoniques Company -> User -> Invitation."""
     with transaction.atomic():
         locked_company = Company.objects.select_for_update().get(pk=company_id)
         locked_actor = User.objects.select_for_update().get(pk=actor_id)
@@ -249,7 +249,7 @@ def accept_invitation(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> InvitationAcceptanceResult:
-    """Accept an invitation, reactivating any removed Membership in place (§5.2, §3.5)."""
+    """Accepte une invitation en réactivant sur place une adhésion retirée éventuelle (§5.2)."""
     current_time = now or timezone.now()
     cleaned = raw_token.strip()
     if not cleaned:

@@ -1,4 +1,4 @@
-"""Production Django settings with strict security enforcement."""
+"""Paramètres Django de production avec durcissement strict de la sécurité."""
 
 from config.settings.base import *  # noqa: F403
 from config.settings.base import (

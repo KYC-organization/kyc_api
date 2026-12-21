@@ -1,4 +1,4 @@
-"""ASGI config for the SikaID backend project."""
+"""Configuration ASGI du projet backend SikaID."""
 
 import os
 

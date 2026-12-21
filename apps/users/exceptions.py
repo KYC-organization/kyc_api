@@ -1,10 +1,10 @@
-"""Domain exceptions for MFA lifecycle and pre-authentication challenges (§3.4–§3.6)."""
+"""Exceptions métier pour le cycle de vie MFA et les challenges pré-auth (§3.4–§3.6)."""
 
 from typing import Any
 
 
 class MFAError(Exception):
-    """Base domain error carrying an HTTP status, stable error code, and message."""
+    """Erreur métier de base portant un statut HTTP, un code stable et un message."""
 
     status_code: int = 400
     code: str = "MFA_ERROR"
@@ -31,12 +31,12 @@ class MFAError(Exception):
         super().__init__(self.detail)
 
     def to_payload(self) -> dict[str, Any]:
-        """Build the JSON error response payload."""
+        """Construit le payload JSON de réponse d'erreur."""
         return {"code": self.code, "detail": self.detail, **self.extra}
 
 
 class PreAuthExpiredError(MFAError):
-    """Pre-authentication challenge is expired or no longer present in Redis."""
+    """Le challenge pré-authentification a expiré ou n'est plus présent dans Redis."""
 
     status_code = 401
     code = "PREAUTH_EXPIRED"
@@ -45,7 +45,7 @@ class PreAuthExpiredError(MFAError):
 
 
 class PreAuthInvalidError(MFAError):
-    """Pre-authentication challenge is invalid, mismatched, or bound to a stale nonce."""
+    """Le challenge pré-auth est invalide, incohérent ou lié à un nonce obsolète."""
 
     status_code = 401
     code = "PREAUTH_INVALID"
@@ -54,7 +54,7 @@ class PreAuthInvalidError(MFAError):
 
 
 class PreAuthAlreadyUsedError(MFAError):
-    """Pre-authentication challenge was already durably consumed in PostgreSQL."""
+    """Le challenge pré-authentification a déjà été consommé durablement en PostgreSQL."""
 
     status_code = 401
     code = "PREAUTH_ALREADY_USED"
@@ -63,7 +63,7 @@ class PreAuthAlreadyUsedError(MFAError):
 
 
 class SessionInvalidError(MFAError):
-    """Session auth hash no longer matches the user's current session_nonce/password."""
+    """Le hash de session ne correspond plus au session_nonce ou mot de passe actuel."""
 
     status_code = 401
     code = "SESSION_EXPIRED"
@@ -71,7 +71,7 @@ class SessionInvalidError(MFAError):
 
 
 class InvalidCredentialsError(MFAError):
-    """Current password verification failed."""
+    """La vérification du mot de passe actuel a échoué."""
 
     status_code = 401
     code = "INVALID_CREDENTIALS"
@@ -79,7 +79,7 @@ class InvalidCredentialsError(MFAError):
 
 
 class InvalidMFACodeError(MFAError):
-    """Provided TOTP or recovery code is invalid or replayed."""
+    """Le code TOTP ou de secours fourni est invalide ou déjà rejoué."""
 
     status_code = 401
     code = "INVALID_MFA_CODE"
@@ -87,7 +87,7 @@ class InvalidMFACodeError(MFAError):
 
 
 class MFAMandatoryCannotDisableError(MFAError):
-    """User holds a role requiring mandatory MFA and cannot disable it."""
+    """L'utilisateur a un rôle imposant le MFA obligatoire et ne peut le désactiver."""
 
     status_code = 403
     code = "MFA_MANDATORY_CANNOT_DISABLE"
@@ -95,7 +95,7 @@ class MFAMandatoryCannotDisableError(MFAError):
 
 
 class MFAAlreadyEnabledError(MFAError):
-    """User already has an enabled MFA configuration."""
+    """L'utilisateur possède déjà une configuration MFA activée."""
 
     status_code = 409
     code = "MFA_ALREADY_ENABLED"
@@ -103,7 +103,7 @@ class MFAAlreadyEnabledError(MFAError):
 
 
 class MFANotPendingError(MFAError):
-    """User has no pending MFA enrollment to confirm."""
+    """L'utilisateur n'a aucun enrôlement MFA en attente de confirmation."""
 
     status_code = 409
     code = "MFA_NOT_PENDING"
@@ -111,7 +111,7 @@ class MFANotPendingError(MFAError):
 
 
 class MFANotEnabledError(MFAError):
-    """User does not have an enabled MFA configuration."""
+    """L'utilisateur ne possède pas de configuration MFA activée."""
 
     status_code = 409
     code = "MFA_NOT_ENABLED"
@@ -119,7 +119,7 @@ class MFANotEnabledError(MFAError):
 
 
 class MFALockedError(MFAError):
-    """MFA verification is temporarily locked in PostgreSQL after repeated failures."""
+    """La vérification MFA est temporairement verrouillée en PostgreSQL après échecs répétés."""
 
     status_code = 429
     code = "MFA_LOCKED"
@@ -138,7 +138,7 @@ class MFALockedError(MFAError):
 
 
 class InvalidAccountTokenError(MFAError):
-    """Email verification or password reset token is invalid, revoked, used, or expired."""
+    """Jeton de vérification email ou de reset invalide, révoqué, utilisé ou expiré."""
 
     status_code = 400
     code = "INVALID_OR_EXPIRED_TOKEN"
@@ -146,7 +146,7 @@ class InvalidAccountTokenError(MFAError):
 
 
 class PasswordValidationError(MFAError):
-    """Password failed Django's configured password validators."""
+    """Le mot de passe a échoué aux validateurs Django configurés."""
 
     status_code = 400
     code = "INVALID_PASSWORD"

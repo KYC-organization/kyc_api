@@ -1,4 +1,4 @@
-"""Celery application configuration for asynchronous SikaID tasks."""
+"""Configuration de l'application Celery pour les tâches asynchrones de SikaID."""
 
 import os
 

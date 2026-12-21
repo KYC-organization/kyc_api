@@ -1,4 +1,4 @@
-"""Cryptographic generation and peppered HMAC-SHA256 hashing for B2B API keys."""
+"""Génération cryptographique et hachage HMAC-SHA256 avec pepper pour les clés API B2B."""
 
 import hashlib
 import hmac
@@ -18,16 +18,16 @@ ENVIRONMENT_PREFIX_MAP: dict[str, str] = {
     APIKeyEnvironment.LIVE: "sk_live_",
 }
 
-# 9 random bytes -> 72 bits of entropy (>= 48 bits), exactly 12 URL-safe base64 chars.
+# 9 octets aléatoires -> 72 bits d'entropie (>= 48 bits), exactement 12 caractères base64 URL-safe.
 PREFIX_ID_BYTES = 9
-# 32 random bytes -> 256 bits of entropy (>= 256 bits), 43 URL-safe base64 chars.
+# 32 octets aléatoires -> 256 bits d'entropie (>= 256 bits), 43 caractères base64 URL-safe.
 SECRET_BYTES = 32
 MAX_PREFIX_GENERATION_ATTEMPTS = 5
 
 
 @dataclass(frozen=True)
 class GeneratedAPIKey:
-    """Ephemeral generated API key material; raw_key is redacted in repr."""
+    """Matériel éphémère de clé API générée ; raw_key est masqué dans repr."""
 
     prefix: str
     raw_key: str
@@ -37,7 +37,7 @@ class GeneratedAPIKey:
 
 
 def generate_api_key_material(environment: str) -> GeneratedAPIKey:
-    """Generate a prefixed API key with >=48-bit prefix ID and >=256-bit secret."""
+    """Génère une clé API préfixée avec identifiant >=48 bits et secret >=256 bits."""
     env_prefix = ENVIRONMENT_PREFIX_MAP.get(environment)
     if env_prefix is None:
         raise InvalidAPIKeyParametersError(f"Unsupported API key environment: {environment!r}.")
@@ -50,7 +50,7 @@ def generate_api_key_material(environment: str) -> GeneratedAPIKey:
 
 
 def get_pepper_for_version(pepper_version: int) -> str:
-    """Return the configured HMAC pepper string for the requested version."""
+    """Retourne le pepper HMAC configuré pour la version demandée."""
     peppers = getattr(settings, "API_KEY_PEPPERS", None)
     if not isinstance(peppers, dict):
         raise APIKeyPepperConfigurationError("API_KEY_PEPPERS setting is not configured.")
@@ -64,7 +64,7 @@ def get_pepper_for_version(pepper_version: int) -> str:
 
 
 def get_active_pepper_version() -> int:
-    """Return the configured active pepper version after verifying its pepper exists."""
+    """Retourne la version active du pepper après vérification de son existence."""
     active_version = getattr(settings, "API_KEY_ACTIVE_PEPPER_VERSION", None)
     if (
         not isinstance(active_version, int)
@@ -79,7 +79,7 @@ def get_active_pepper_version() -> int:
 
 
 def compute_api_key_hash(raw_key: str, *, pepper_version: int) -> str:
-    """Compute the hex HMAC-SHA256 digest of a raw API key using the given pepper version."""
+    """Calcule l'empreinte hexadécimale HMAC-SHA256 d'une clé API avec la version de pepper."""
     pepper = get_pepper_for_version(pepper_version)
     return hmac.new(
         pepper.encode("utf-8"),
@@ -94,6 +94,6 @@ def verify_api_key_secret(
     expected_hash: str,
     pepper_version: int,
 ) -> bool:
-    """Verify a raw API key against its stored HMAC-SHA256 digest in constant time."""
+    """Vérifie une clé API brute contre son empreinte HMAC-SHA256 stockée en temps constant."""
     computed_hash = compute_api_key_hash(raw_key, pepper_version=pepper_version)
     return hmac.compare_digest(computed_hash, expected_hash)

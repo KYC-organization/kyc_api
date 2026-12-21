@@ -47,7 +47,7 @@ services:
       - .env
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:
-      # Bind only to loopback on the host machine.
+      # Expose le port uniquement sur l'interface locale de la machine hôte.
       - "127.0.0.1:8000:8000"
     volumes:
       - .:/app

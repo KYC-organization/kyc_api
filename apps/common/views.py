@@ -1,4 +1,4 @@
-"""Thin HTTP views for shared platform endpoints."""
+"""Vues HTTP fines pour les endpoints partagés de la plateforme."""
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -12,7 +12,7 @@ from apps.common.services import build_health_payload, check_database_connection
 
 
 class HealthCheckView(APIView):
-    """Return service liveness and database readiness without exposing secrets."""
+    """Retourne la vivacité du service et la disponibilité base sans exposer de secrets."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
@@ -26,7 +26,7 @@ class HealthCheckView(APIView):
         },
     )
     def get(self, request: Request) -> Response:
-        """Handle GET /api/v1/health requests."""
+        """Traite les requêtes GET /api/v1/health."""
         database_ok = check_database_connection()
         payload = build_health_payload(database_ok=database_ok)
         http_status = status.HTTP_200_OK if database_ok else status.HTTP_503_SERVICE_UNAVAILABLE

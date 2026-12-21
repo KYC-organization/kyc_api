@@ -1,16 +1,16 @@
-"""DRF serializers documenting system endpoints for OpenAPI."""
+"""Sérialiseurs DRF documentant les endpoints système pour OpenAPI."""
 
 from rest_framework import serializers
 
 
 class HealthChecksSerializer(serializers.Serializer):
-    """Individual dependency health states."""
+    """États de santé individuels des dépendances."""
 
     database = serializers.ChoiceField(choices=["ok", "error"])
 
 
 class HealthResponseSerializer(serializers.Serializer):
-    """Response schema for the /api/v1/health endpoint."""
+    """Schéma de réponse pour l'endpoint /api/v1/health."""
 
     status = serializers.ChoiceField(choices=["ok", "degraded"])
     service = serializers.CharField()

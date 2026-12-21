@@ -1,4 +1,4 @@
-"""HTTP endpoints for /api/v1/internal/... staff lifecycle and company review (§4, §5.3, §7)."""
+"""Endpoints HTTP /api/v1/internal/... pour le cycle de vie interne et la revue (§4, §5.3, §7)."""
 
 import uuid
 from typing import Any
@@ -51,14 +51,14 @@ from apps.users.permissions import RequireMFAIfMandatory
 
 
 def _apply_no_store_headers(response: Response) -> Response:
-    """Attach strict no-store cache headers on internal administrative responses."""
+    """Applique des en-têtes stricts no-store sur les réponses d'administration interne."""
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
 
 
 def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
-    """Extract safe request metadata for AuditLog entries."""
+    """Extrait les métadonnées sûres de la requête pour les entrées AuditLog."""
     return {
         "ip_address": request.META.get("REMOTE_ADDR"),
         "user_agent": request.META.get("HTTP_USER_AGENT", ""),
@@ -67,14 +67,14 @@ def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
 
 
 def _get_session_auth_context(request: Request) -> tuple[str | None, object]:
-    """Extract (session_hash, session_mfa_verified_at) from the underlying Django session."""
+    """Extrait (session_hash, session_mfa_verified_at) de la session Django sous-jacente."""
     raw_session = request._request.session
     raw_hash = raw_session.get(HASH_SESSION_KEY)
     return (raw_hash if isinstance(raw_hash, str) else None), raw_session.get("mfa_verified_at")
 
 
 def _serialize_assignment(assignment: InternalRoleAssignment) -> dict[str, Any]:
-    """Serialize an InternalRoleAssignment with user and role fields."""
+    """Sérialise un InternalRoleAssignment avec ses champs utilisateur et rôle."""
     return {
         "id": str(assignment.id),
         "user_id": str(assignment.user_id),
@@ -91,7 +91,7 @@ def _serialize_assignment(assignment: InternalRoleAssignment) -> dict[str, Any]:
 
 
 def _serialize_company(company: Company) -> dict[str, Any]:
-    """Serialize a Company summary for internal administrative responses."""
+    """Sérialise un résumé de Company pour les réponses d'administration interne."""
     return {
         "id": str(company.id),
         "name": company.name,
@@ -104,7 +104,7 @@ def _serialize_company(company: Company) -> dict[str, Any]:
 
 
 def _serialize_application(application: CompanyApplication) -> dict[str, Any]:
-    """Serialize a CompanyApplication summary for internal review responses."""
+    """Sérialise un résumé de CompanyApplication pour les réponses de revue interne."""
     return {
         "id": str(application.id),
         "company_id": str(application.company_id),
@@ -119,26 +119,26 @@ def _serialize_application(application: CompanyApplication) -> dict[str, Any]:
 
 
 class _InternalAPIView(APIView):
-    """Base view for /api/v1/internal/... strictly requiring session + MFA + internal RBAC."""
+    """Vue de base /api/v1/internal/... exigeant strictement session + MFA + RBAC interne."""
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated, RequireMFAIfMandatory, HasInternalPermission]
 
     def handle_exception(self, exc: Exception) -> Response:
-        """Convert domain CompanyError exceptions into standardized JSON error responses."""
+        """Convertit les exceptions métier CompanyError en réponses JSON normalisées."""
         if isinstance(exc, CompanyError):
             return _apply_no_store_headers(Response(exc.to_payload(), status=exc.status_code))
         return super().handle_exception(exc)
 
 
 class InternalStaffListView(_InternalAPIView):
-    """GET /api/v1/internal/staff — list internal staff role assignments."""
+    """GET /api/v1/internal/staff — liste les affectations de rôles internes."""
 
     required_internal_permission = "internal.staff.manage"
 
     @extend_schema(responses={200: InternalAssignmentSummarySerializer(many=True)})
     def get(self, request: Request) -> Response:
-        """Return internal staff assignments ordered from newest to oldest."""
+        """Retourne les affectations internes triées de la plus récente à la plus ancienne."""
         assignments = InternalRoleAssignment.objects.select_related("user", "role").order_by(
             "-created_at"
         )
@@ -148,7 +148,7 @@ class InternalStaffListView(_InternalAPIView):
 
 
 class InternalStaffAssignView(_InternalAPIView):
-    """POST /api/v1/internal/staff/assign — assign an internal role to a verified user."""
+    """POST /api/v1/internal/staff/assign — attribue un rôle interne à un utilisateur vérifié."""
 
     required_internal_permission = "internal.staff.manage"
 
@@ -157,7 +157,7 @@ class InternalStaffAssignView(_InternalAPIView):
         responses={201: InternalAssignmentSummarySerializer},
     )
     def post(self, request: Request) -> Response:
-        """Validate payload and call assign_internal_role."""
+        """Valide le payload et appelle assign_internal_role."""
         serializer = InternalStaffAssignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -180,7 +180,7 @@ class InternalStaffAssignView(_InternalAPIView):
 
 
 class InternalStaffChangeRoleView(_InternalAPIView):
-    """POST /api/v1/internal/staff/<user_id>/change-role — change an active staff member's role."""
+    """POST /api/v1/internal/staff/<user_id>/change-role — change le rôle d'un membre actif."""
 
     required_internal_permission = "internal.staff.manage"
 
@@ -189,7 +189,7 @@ class InternalStaffChangeRoleView(_InternalAPIView):
         responses={200: InternalAssignmentSummarySerializer},
     )
     def post(self, request: Request, user_id: uuid.UUID) -> Response:
-        """Validate payload and call change_internal_role."""
+        """Valide le payload et appelle change_internal_role."""
         serializer = InternalStaffChangeRoleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -210,7 +210,7 @@ class InternalStaffChangeRoleView(_InternalAPIView):
 
 
 class InternalStaffSuspendView(_InternalAPIView):
-    """POST /api/v1/internal/staff/<user_id>/suspend — suspend an active internal assignment."""
+    """POST /api/v1/internal/staff/<user_id>/suspend — suspend une affectation interne active."""
 
     required_internal_permission = "internal.staff.manage"
 
@@ -219,7 +219,7 @@ class InternalStaffSuspendView(_InternalAPIView):
         responses={200: InternalAssignmentSummarySerializer},
     )
     def post(self, request: Request, user_id: uuid.UUID) -> Response:
-        """Validate reason and call suspend_internal_role."""
+        """Valide le motif et appelle suspend_internal_role."""
         serializer = InternalReasonSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -239,13 +239,13 @@ class InternalStaffSuspendView(_InternalAPIView):
 
 
 class InternalStaffReactivateView(_InternalAPIView):
-    """POST /api/v1/internal/staff/<user_id>/reactivate — reactivate a suspended assignment."""
+    """POST /api/v1/internal/staff/<user_id>/reactivate — réactive une affectation suspendue."""
 
     required_internal_permission = "internal.staff.manage"
 
     @extend_schema(responses={200: InternalAssignmentSummarySerializer})
     def post(self, request: Request, user_id: uuid.UUID) -> Response:
-        """Call reactivate_internal_role for a suspended staff member."""
+        """Appelle reactivate_internal_role pour un membre interne suspendu."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
 
         assignment = reactivate_internal_role(
@@ -262,7 +262,7 @@ class InternalStaffReactivateView(_InternalAPIView):
 
 
 class InternalStaffRevokeView(_InternalAPIView):
-    """POST /api/v1/internal/staff/<user_id>/revoke — permanently revoke an internal assignment."""
+    """POST /api/v1/internal/staff/<user_id>/revoke — révoque définitivement une affectation."""
 
     required_internal_permission = "internal.staff.manage"
 
@@ -271,7 +271,7 @@ class InternalStaffRevokeView(_InternalAPIView):
         responses={200: InternalAssignmentSummarySerializer},
     )
     def post(self, request: Request, user_id: uuid.UUID) -> Response:
-        """Validate reason and call revoke_internal_role."""
+        """Valide le motif et appelle revoke_internal_role."""
         serializer = InternalReasonSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -291,13 +291,13 @@ class InternalStaffRevokeView(_InternalAPIView):
 
 
 class InternalCompanyListView(_InternalAPIView):
-    """GET /api/v1/internal/companies — list all companies (including closed, read-only)."""
+    """GET /api/v1/internal/companies — liste toutes les entreprises (y compris fermées)."""
 
     required_internal_permission = "internal.companies.read"
 
     @extend_schema(responses={200: InternalCompanySummarySerializer(many=True)})
     def get(self, request: Request) -> Response:
-        """Return companies ordered newest first."""
+        """Retourne les entreprises triées de la plus récente à la plus ancienne."""
         companies = Company.objects.order_by("-created_at")
         return _apply_no_store_headers(
             Response({"results": [_serialize_company(company) for company in companies]})
@@ -305,13 +305,13 @@ class InternalCompanyListView(_InternalAPIView):
 
 
 class InternalCompanyDetailView(_InternalAPIView):
-    """GET /api/v1/internal/companies/<company_id> — read company details and applications."""
+    """GET /api/v1/internal/companies/<company_id> — lit le détail et les dossiers."""
 
     required_internal_permission = "internal.companies.read"
 
     @extend_schema(responses={200: InternalCompanySummarySerializer})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Return company profile with its onboarding/production applications."""
+        """Retourne le profil de l'entreprise avec ses dossiers d'onboarding et production."""
         company = Company.objects.filter(pk=company_id).first()
         if company is None:
             raise InternalResourceNotFoundError("Entreprise introuvable.")
@@ -330,7 +330,7 @@ class InternalApplicationApproveOnboardingView(_InternalAPIView):
 
     @extend_schema(responses={200: InternalApplicationReviewResponseSerializer})
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
-        """Approve an onboarding application and transition Company to sandbox."""
+        """Approuve un dossier d'onboarding et fait passer l'entreprise en sandbox."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
         result = approve_onboarding_application(
             application_id=application_id,
@@ -359,7 +359,7 @@ class InternalApplicationRejectOnboardingView(_InternalAPIView):
         responses={200: InternalApplicationReviewResponseSerializer},
     )
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
-        """Reject an onboarding application with a mandatory reason."""
+        """Refuse un dossier d'onboarding avec un motif obligatoire."""
         serializer = InternalApplicationRejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -389,7 +389,7 @@ class InternalApplicationApproveProductionView(_InternalAPIView):
 
     @extend_schema(responses={200: InternalApplicationReviewResponseSerializer})
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
-        """Approve a production upgrade application and transition Company to active."""
+        """Approuve un dossier de passage en production et passe l'entreprise en active."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
         result = approve_production_application(
             application_id=application_id,
@@ -418,7 +418,7 @@ class InternalApplicationRejectProductionView(_InternalAPIView):
         responses={200: InternalApplicationReviewResponseSerializer},
     )
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
-        """Reject a production upgrade application with a mandatory reason."""
+        """Refuse un dossier de passage en production avec un motif obligatoire."""
         serializer = InternalApplicationRejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -442,7 +442,7 @@ class InternalApplicationRejectProductionView(_InternalAPIView):
 
 
 class InternalCompanySuspendView(_InternalAPIView):
-    """POST /api/v1/internal/companies/<company_id>/suspend — suspend a sandbox/active company."""
+    """POST /api/v1/internal/companies/<company_id>/suspend — suspend une entreprise."""
 
     required_internal_permission = "internal.companies.manage_status"
 
@@ -451,7 +451,7 @@ class InternalCompanySuspendView(_InternalAPIView):
         responses={200: InternalCompanySummarySerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Validate reason and suspend the targeted company."""
+        """Valide le motif et suspend l'entreprise ciblée."""
         serializer = InternalReasonSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -468,7 +468,7 @@ class InternalCompanySuspendView(_InternalAPIView):
 
 
 class InternalCompanyReactivateView(_InternalAPIView):
-    """POST /api/v1/internal/companies/<company_id>/reactivate — reactivate suspended company."""
+    """POST /api/v1/internal/companies/<company_id>/reactivate — réactive une entreprise."""
 
     required_internal_permission = "internal.companies.manage_status"
 
@@ -477,7 +477,7 @@ class InternalCompanyReactivateView(_InternalAPIView):
         responses={200: InternalCompanySummarySerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Validate target_status and reactivate the suspended company."""
+        """Valide target_status et réactive l'entreprise suspendue."""
         serializer = InternalCompanyReactivateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -495,13 +495,13 @@ class InternalCompanyReactivateView(_InternalAPIView):
 
 
 class InternalCompanyCloseView(_InternalAPIView):
-    """POST /api/v1/internal/companies/<company_id>/close — internal_super_admin closure (§7.2)."""
+    """POST /api/v1/internal/companies/<company_id>/close — fermeture internal_super_admin."""
 
     required_internal_permission = "internal.companies.manage_status"
 
     @extend_schema(responses={200: CompanyCloseResponseSerializer})
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Reuse close_company with actor_scope=internal to permanently close a company."""
+        """Réutilise close_company avec actor_scope=internal pour fermer une entreprise."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
 
         result = close_company(
