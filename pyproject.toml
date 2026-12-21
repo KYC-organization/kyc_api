@@ -9,6 +9,9 @@ DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
+markers = [
+    "celery_worker: test d'intégration exécutant un vrai processus worker Celery sur Redis.",
+]
 
 [tool.ruff]
 target-version = "py312"

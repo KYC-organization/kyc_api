@@ -266,11 +266,12 @@ class VerificationListCreateView(_BaseVerificationAPIView):
         summary="Soumettre une demande de vérification documentaire",
         description=(
             "Crée un dossier de vérification au statut `pending` dans le périmètre "
-            "`(company, environment)` de la clé API authentifiée et stocke obligatoirement "
-            "les deux faces (`front` et `back`) dans le stockage privé après validation complète. "
-            "Seul `mode=extraction` est accepté en Phase 3B (`mode=verification` renvoie "
-            "`400 MODE_NOT_AVAILABLE`). Aucun champ biométrique (`selfie`, `face`, `photo`) "
-            "n'est accepté et aucun traitement OCR/IA n'est exécuté de manière synchrone."
+            "`(company, environment)` de la clé API authentifiée, stocke obligatoirement "
+            "les deux faces (`front` et `back`) dans le stockage privé après validation complète, "
+            "puis met en file le traitement asynchrone Celery après validation de la transaction. "
+            "Seul `mode=extraction` est accepté (`mode=verification` renvoie "
+            "`400 MODE_NOT_AVAILABLE` jusqu'à la Phase 5). Aucun champ biométrique (`selfie`, "
+            "`face`, `photo`) n'est accepté."
         ),
         request={"multipart/form-data": VerificationCreateRequestSerializer},
         responses={

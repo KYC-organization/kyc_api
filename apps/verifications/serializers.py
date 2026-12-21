@@ -1,5 +1,8 @@
 """Sérialiseurs DRF et schémas OpenAPI pour les endpoints de vérifications B2B."""
 
+from typing import Any
+
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.verifications.models import (
@@ -52,10 +55,11 @@ class VerificationDocumentSummarySerializer(serializers.Serializer):
 
 
 class VerificationDetailSerializer(serializers.Serializer):
-    """Représentation publique sûre d'un dossier de vérification."""
+    """Représentation publique sûre d'un dossier de vérification (sans données extraites)."""
 
     id = serializers.UUIDField(read_only=True)
     status = serializers.ChoiceField(choices=VerificationStatus.choices, read_only=True)
+    error_code = serializers.SerializerMethodField()
     environment = serializers.CharField(read_only=True)
     mode = serializers.ChoiceField(choices=VerificationMode.choices, read_only=True)
     document_type = serializers.ChoiceField(
@@ -65,9 +69,18 @@ class VerificationDetailSerializer(serializers.Serializer):
     country = serializers.CharField(read_only=True)
     external_reference = serializers.CharField(read_only=True)
     documents = VerificationDocumentSummarySerializer(many=True, read_only=True)
+    processing_started_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    completed_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    failed_at = serializers.DateTimeField(allow_null=True, read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
     expires_at = serializers.DateTimeField(read_only=True)
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_error_code(self, obj: Any) -> str | None:
+        """Retourne le code d'erreur technique en cas d'échec, ou None sinon."""
+        raw_code = getattr(obj, "error_code", "") or ""
+        return raw_code if raw_code else None
 
 
 class VerificationListResponseSerializer(serializers.Serializer):
