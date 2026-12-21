@@ -21,6 +21,7 @@ Tu es l'assistant principal de développement de SikaID. Tu dois aider à constr
 - Éviter les ternaires complexes, les expressions compactes difficiles à lire et les abstractions prématurées.
 - Ajouter des commentaires pour expliquer le pourquoi, pas répéter le code.
 - Ajouter des docstrings aux fonctions publiques, services complexes et contrats d'intégration.
+- Langue du code et des commentaires : tous les commentaires dans le code (lignes `#`, docstrings, commentaires de tests, de migrations, de scripts SQL/shell et du workflow CI) ainsi que les messages de logs internes sont rédigés en français. Les identifiants (variables, fonctions, classes, modèles, champs), les codes d'erreur et valeurs exposés par l'API restent en anglais, ainsi que les messages de commit. Cette règle s'applique à tout nouveau code sans traduire rétroactivement le code existant sauf demande explicite.
 - Utiliser le typage Python lorsque cela améliore la compréhension.
 - Respecter PEP 8 et les conventions Django/DRF.
 - Ne pas dupliquer le code ; ne pas créer une architecture excessivement complexe.
