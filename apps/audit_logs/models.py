@@ -119,6 +119,13 @@ class AuditAction(models.TextChoices):
     API_KEY_EXPIRED = "api_key.expired", "API key expired"
     API_KEY_AUTH_FAILED = "api_key.auth_failed", "API key auth failed"
 
+    VERIFICATION_CREATED = "verification.created", "Verification created"
+    VERIFICATION_DOCUMENT_STORED = (
+        "verification.document_stored",
+        "Verification document stored",
+    )
+    VERIFICATION_REJECTED = "verification.rejected", "Verification rejected"
+
 
 class AuditLog(models.Model):
     """Immutable append-only audit event storing raw UUIDs without foreign keys."""

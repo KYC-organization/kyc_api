@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.api_keys",
     "apps.audit_logs",
+    "apps.verifications",
 ]
 
 MIDDLEWARE = [
@@ -159,6 +160,35 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # Identity documents must stay in private storage, never exposed via public media URLs.
 PRIVATE_STORAGE_ROOT = Path(
     env("PRIVATE_STORAGE_ROOT", default=str(BASE_DIR / "private_storage"))
+)
+
+# Verification document validation limits and provisional retention policy (Phase 3A).
+VERIFICATION_MAX_DOCUMENT_BYTES: int = env.int(
+    "VERIFICATION_MAX_DOCUMENT_BYTES",
+    default=5 * 1024 * 1024,
+)
+VERIFICATION_ALLOWED_CONTENT_TYPES: tuple[str, ...] = tuple(
+    env.list(
+        "VERIFICATION_ALLOWED_CONTENT_TYPES",
+        default=["image/jpeg", "image/png", "image/webp"],
+    )
+)
+VERIFICATION_MIN_IMAGE_DIMENSION: int = env.int(
+    "VERIFICATION_MIN_IMAGE_DIMENSION",
+    default=100,
+)
+VERIFICATION_MAX_IMAGE_DIMENSION: int = env.int(
+    "VERIFICATION_MAX_IMAGE_DIMENSION",
+    default=8000,
+)
+VERIFICATION_MAX_IMAGE_PIXELS: int = env.int(
+    "VERIFICATION_MAX_IMAGE_PIXELS",
+    default=25_000_000,
+)
+# Provisional retention duration (days); to confirm against applicable legal obligations.
+VERIFICATION_DOCUMENT_RETENTION_DAYS: int = env.int(
+    "VERIFICATION_DOCUMENT_RETENTION_DAYS",
+    default=30,
 )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
