@@ -271,9 +271,9 @@ CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, Any] = {
 }
 CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_QUEUES = (
-    Queue("default"),
-    Queue("verifications"),
-    Queue("maintenance"),
+    Queue("default", routing_key="default"),
+    Queue("verifications", routing_key="verifications"),
+    Queue("maintenance", routing_key="maintenance"),
 )
 CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
     "apps.verifications.tasks.process_verification": {"queue": "verifications"},
@@ -308,11 +308,31 @@ VERIFICATION_STALE_PENDING_SECONDS: int = env.int(
     default=300,
 )
 VERIFICATION_PURGE_BATCH_SIZE: int = env.int("VERIFICATION_PURGE_BATCH_SIZE", default=100)
+VERIFICATION_RECOVERY_INTERVAL_SECONDS: float = env.float(
+    "VERIFICATION_RECOVERY_INTERVAL_SECONDS",
+    default=120.0,
+)
+VERIFICATION_PURGE_INTERVAL_SECONDS: float = env.float(
+    "VERIFICATION_PURGE_INTERVAL_SECONDS",
+    default=3600.0,
+)
 
+# Planification Celery Beat : exécuter STRICTEMENT une seule instance celery_beat par déploiement.
 CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "purge-expired-consumed-mfa-challenges": {
         "task": "apps.users.tasks.purge_expired_consumed_mfa_challenges",
         "schedule": 3600.0,
+        "options": {"queue": "maintenance"},
+    },
+    "recover-stalled-verifications": {
+        "task": "apps.verifications.tasks.recover_stalled_verifications",
+        "schedule": VERIFICATION_RECOVERY_INTERVAL_SECONDS,
+        "options": {"queue": "maintenance"},
+    },
+    "purge-expired-verification-documents": {
+        "task": "apps.verifications.tasks.purge_expired_verification_documents",
+        "schedule": VERIFICATION_PURGE_INTERVAL_SECONDS,
+        "options": {"queue": "maintenance"},
     },
 }
 

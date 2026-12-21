@@ -47,8 +47,8 @@ PASSWORD_HASHERS = [
 
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
-# Exécute les tâches Celery de façon synchrone en test sauf surcharge explicite.
-CELERY_TASK_ALWAYS_EAGER = True
+# Exécute les tâches Celery de façon synchrone en test sauf surcharge explicite (ex. vrai worker).
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=True)
 CELERY_TASK_EAGER_PROPAGATES = True
 
 SPECTACULAR_SETTINGS = {

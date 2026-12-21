@@ -11,8 +11,12 @@ from apps.verifications.services.processing import (
     get_max_processing_attempts,
     run_verification_processing,
 )
+from apps.verifications.services.recovery import recover_stalled_verifications
+from apps.verifications.services.retention import purge_expired_verification_documents
 
 logger = logging.getLogger(__name__)
+
+MAINTENANCE_QUEUE = "maintenance"
 
 
 @shared_task(
@@ -40,3 +44,36 @@ def process_verification(self: Task, verification_id: str) -> str:
             max_retries=get_max_processing_attempts(),
         )
     return outcome.status
+
+
+@shared_task(
+    name="apps.verifications.tasks.recover_stalled_verifications",
+    queue=MAINTENANCE_QUEUE,
+    ignore_result=True,
+)
+def recover_stalled_verifications_task() -> dict[str, int]:
+    """Tâche périodique Beat rattrapant les vérifications bloquées en processing ou pending."""
+    summary = recover_stalled_verifications()
+    return {
+        "requeued_processing": summary.requeued_processing,
+        "failed_processing": summary.failed_processing,
+        "requeued_pending": summary.requeued_pending,
+        "failed_pending": summary.failed_pending,
+    }
+
+
+@shared_task(
+    name="apps.verifications.tasks.purge_expired_verification_documents",
+    queue=MAINTENANCE_QUEUE,
+    ignore_result=True,
+)
+def purge_expired_verification_documents_task() -> dict[str, int]:
+    """Tâche périodique Beat purgeant les documents d'identité expirés."""
+    summary = purge_expired_verification_documents()
+    return {
+        "purged_verifications": summary.purged_verifications,
+        "deleted_documents": summary.deleted_documents,
+        "deleted_files": summary.deleted_files,
+        "skipped": summary.skipped,
+        "errors": summary.errors,
+    }

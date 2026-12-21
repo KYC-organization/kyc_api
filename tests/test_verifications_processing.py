@@ -426,22 +426,23 @@ def test_concurrent_workers_process_verification_at_most_once(tmp_path: Path) ->
         close_old_connections()
         try:
             barrier.wait(timeout=5)
-            with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
-                res = run_verification_processing(
-                    verification.id,
-                    engine=_SlowCountingEngine(),
-                )
-                with call_lock:
-                    outcomes.append(res.status)
+            res = run_verification_processing(
+                verification.id,
+                engine=_SlowCountingEngine(),
+            )
+            with call_lock:
+                outcomes.append(res.status)
         finally:
             close_old_connections()
 
-    t1 = threading.Thread(target=_worker)
-    t2 = threading.Thread(target=_worker)
-    t1.start()
-    t2.start()
-    t1.join(timeout=10)
-    t2.join(timeout=10)
+    # override_settings modifie un état global non thread-safe : l'appliquer hors des threads.
+    with override_settings(PRIVATE_STORAGE_ROOT=tmp_path):
+        t1 = threading.Thread(target=_worker)
+        t2 = threading.Thread(target=_worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
 
     assert sorted(outcomes) == ["completed", "skipped"]
     assert call_count == 1
