@@ -1,4 +1,4 @@
-"""Automated test suite Django settings."""
+"""Paramètres Django pour la suite de tests automatisés."""
 
 import base64
 
@@ -29,10 +29,10 @@ API_KEY_ACTIVE_PEPPER_VERSION = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 
-# Dedicated sikaid_app connection URL used by PostgreSQL least-privilege tests.
+# URL dédiée sikaid_app utilisée par les tests PostgreSQL à privilèges minimaux.
 TEST_APP_DATABASE_URL: str = env("TEST_APP_DATABASE_URL", default="")
 
-# Use PostgreSQL when DATABASE_URL is provided (CI/Docker); fallback to in-memory SQLite locally.
+# Utilise PostgreSQL si DATABASE_URL est défini (CI/Docker) ; SQLite en mémoire sinon.
 if not env("DATABASE_URL", default=""):
     DATABASES = {
         "default": {
@@ -47,7 +47,7 @@ PASSWORD_HASHERS = [
 
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
-# Execute Celery tasks synchronously in tests unless explicitly overridden.
+# Exécute les tâches Celery de façon synchrone en test sauf surcharge explicite.
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 

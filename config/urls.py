@@ -1,4 +1,4 @@
-"""Root URL configuration for the SikaID API."""
+"""Configuration des routes URL racine de l'API SikaID."""
 
 from django.urls import include, path
 from drf_spectacular.views import (

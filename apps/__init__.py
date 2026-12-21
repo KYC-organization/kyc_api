@@ -1,1 +1,1 @@
-"""SikaID modular Django applications package."""
+"""Paquet des applications Django modulaires de SikaID."""

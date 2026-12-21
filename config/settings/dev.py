@@ -1,4 +1,4 @@
-"""Local development Django settings."""
+"""Paramètres Django pour le développement local."""
 
 import base64
 
@@ -38,7 +38,7 @@ REST_FRAMEWORK = {
     ],
 }
 
-# Allow local developers to browse OpenAPI/Swagger without manual login.
+# Autorise les développeurs locaux à parcourir OpenAPI/Swagger sans connexion manuelle.
 SPECTACULAR_SETTINGS = {
     **SPECTACULAR_SETTINGS,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
