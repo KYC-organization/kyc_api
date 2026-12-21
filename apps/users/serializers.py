@@ -1,23 +1,23 @@
-"""DRF serializers for CSRF, login, and logout authentication endpoints."""
+"""Sérialiseurs DRF pour les endpoints CSRF, connexion, déconnexion, MFA et compte."""
 
 from rest_framework import serializers
 
 
 class CsrfTokenResponseSerializer(serializers.Serializer):
-    """Response payload returned by GET /api/v1/auth/csrf."""
+    """Payload de réponse retourné par GET /api/v1/auth/csrf."""
 
     csrfToken = serializers.CharField(read_only=True)
 
 
 class LoginRequestSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/login."""
+    """Payload d'entrée pour POST /api/v1/auth/login."""
 
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
 class LoginResponseSerializer(serializers.Serializer):
-    """Response payload returned on successful credential verification."""
+    """Payload de réponse retourné après vérification réussie des identifiants."""
 
     next_step = serializers.ChoiceField(
         choices=[
@@ -30,7 +30,7 @@ class LoginResponseSerializer(serializers.Serializer):
 
 
 class MFAEnrollResponseSerializer(serializers.Serializer):
-    """One-time TOTP secret and otpauth URI returned by POST /api/v1/auth/mfa/enroll."""
+    """Secret TOTP unique et URI otpauth retournés par POST /api/v1/auth/mfa/enroll."""
 
     secret = serializers.CharField(read_only=True)
     provisioning_uri = serializers.CharField(read_only=True)
@@ -38,13 +38,13 @@ class MFAEnrollResponseSerializer(serializers.Serializer):
 
 
 class MFAConfirmRequestSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/mfa/confirm."""
+    """Payload d'entrée pour POST /api/v1/auth/mfa/confirm."""
 
     code = serializers.CharField(write_only=True, max_length=16)
 
 
 class MFAConfirmResponseSerializer(serializers.Serializer):
-    """Response payload returning one-time recovery codes upon MFA activation."""
+    """Payload de réponse retournant les codes de secours uniques à l'activation MFA."""
 
     next_step = serializers.CharField(read_only=True)
     recovery_codes = serializers.ListField(
@@ -54,7 +54,7 @@ class MFAConfirmResponseSerializer(serializers.Serializer):
 
 
 class _MFAFactorMixin(serializers.Serializer):
-    """Shared validator requiring exactly one of TOTP code or recovery_code."""
+    """Validateur partagé exigeant exactement un code TOTP ou un recovery_code."""
 
     code = serializers.CharField(write_only=True, required=False, allow_blank=False, max_length=16)
     recovery_code = serializers.CharField(
@@ -65,7 +65,7 @@ class _MFAFactorMixin(serializers.Serializer):
     )
 
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
-        """Require exactly one MFA factor (TOTP code or recovery_code)."""
+        """Exige exactement un facteur MFA (code TOTP ou recovery_code)."""
         has_totp = bool(attrs.get("code"))
         has_recovery = bool(attrs.get("recovery_code"))
         if has_totp == has_recovery:
@@ -76,23 +76,23 @@ class _MFAFactorMixin(serializers.Serializer):
 
 
 class MFAVerifyRequestSerializer(_MFAFactorMixin):
-    """Input payload for POST /api/v1/auth/mfa/verify."""
+    """Payload d'entrée pour POST /api/v1/auth/mfa/verify."""
 
 
 class MFAVerifyResponseSerializer(serializers.Serializer):
-    """Response payload returned after MFA verification opens an authenticated session."""
+    """Payload de réponse retourné après ouverture de session par vérification MFA."""
 
     next_step = serializers.CharField(read_only=True)
 
 
 class MFADisableRequestSerializer(_MFAFactorMixin):
-    """Input payload for POST /api/v1/auth/mfa/disable."""
+    """Payload d'entrée pour POST /api/v1/auth/mfa/disable."""
 
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
 class RegisterRequestSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/register."""
+    """Payload d'entrée pour POST /api/v1/auth/register."""
 
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
@@ -101,25 +101,25 @@ class RegisterRequestSerializer(serializers.Serializer):
 
 
 class GenericDetailResponseSerializer(serializers.Serializer):
-    """Generic anti-enumeration detail response payload."""
+    """Payload générique de réponse anti-énumération avec champ detail."""
 
     detail = serializers.CharField(read_only=True)
 
 
 class VerifyEmailRequestSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/verify-email."""
+    """Payload d'entrée pour POST /api/v1/auth/verify-email."""
 
     token = serializers.CharField(write_only=True)
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/password-reset/request."""
+    """Payload d'entrée pour POST /api/v1/auth/password-reset/request."""
 
     email = serializers.EmailField()
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/auth/password-reset/confirm."""
+    """Payload d'entrée pour POST /api/v1/auth/password-reset/confirm."""
 
     token = serializers.CharField(write_only=True)
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)

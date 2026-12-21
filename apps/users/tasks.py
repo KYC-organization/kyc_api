@@ -1,4 +1,4 @@
-"""Celery tasks for MFA challenge ledger purging and MFA security alerts (§3.4.C, §3.6)."""
+"""Tâches Celery de purge des challenges MFA consommés et d'alertes sécurité (§3.4.C, §3.6)."""
 
 import uuid
 from datetime import timedelta
@@ -16,7 +16,7 @@ DEFAULT_PURGE_BATCH_SIZE = 1000
 
 @shared_task(name="apps.users.tasks.purge_expired_consumed_mfa_challenges")
 def purge_expired_consumed_mfa_challenges(batch_size: int = DEFAULT_PURGE_BATCH_SIZE) -> int:
-    """Delete expired ConsumedMFAChallenge rows in batches with a 1-hour safety margin (§3.4.C)."""
+    """Supprime par lots les ConsumedMFAChallenge expirés avec marge d'une heure (§3.4.C)."""
     cutoff = timezone.now() - CONSUMED_CHALLENGE_PURGE_SAFETY_MARGIN
     total_deleted = 0
     while True:
@@ -36,7 +36,7 @@ def purge_expired_consumed_mfa_challenges(batch_size: int = DEFAULT_PURGE_BATCH_
 
 @shared_task(name="apps.users.tasks.send_mfa_disabled_alert_email")
 def send_mfa_disabled_alert_email(user_id: str) -> bool:
-    """Send a security alert email after voluntary MFA deactivation (§3.6)."""
+    """Envoie un email d'alerte sécurité après désactivation volontaire de la MFA (§3.6)."""
     try:
         parsed_id = uuid.UUID(user_id)
     except ValueError:
@@ -62,7 +62,7 @@ def send_mfa_disabled_alert_email(user_id: str) -> bool:
 
 @shared_task(name="apps.users.tasks.send_email_verification_email")
 def send_email_verification_email(user_id: str, raw_token: str) -> bool:
-    """Send the single-use 24-hour email verification token to a newly registered user (§7.1)."""
+    """Envoie le jeton de vérification d'email (24 h, usage unique) au nouvel inscrit (§7.1)."""
     try:
         parsed_id = uuid.UUID(user_id)
     except ValueError:
@@ -87,7 +87,7 @@ def send_email_verification_email(user_id: str, raw_token: str) -> bool:
 
 @shared_task(name="apps.users.tasks.send_password_reset_email")
 def send_password_reset_email(user_id: str, raw_token: str) -> bool:
-    """Send the single-use 30-minute password reset token to the requesting user (§3.6)."""
+    """Envoie le jeton de réinitialisation de mot de passe (30 min, usage unique) (§3.6)."""
     try:
         parsed_id = uuid.UUID(user_id)
     except ValueError:

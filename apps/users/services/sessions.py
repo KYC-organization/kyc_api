@@ -1,4 +1,4 @@
-"""Session opening and session authentication hash validation helpers (§3.1, §3.2)."""
+"""Helpers d'ouverture de session et de validation du hash d'authentification (§3.1, §3.2)."""
 
 from django.contrib.auth import login
 from django.http import HttpRequest
@@ -7,13 +7,13 @@ from django.utils.crypto import constant_time_compare
 
 from apps.users.models import User
 
-SESSION_ABSOLUTE_TIMEOUT_SECONDS = 28800  # 8 hours
+SESSION_ABSOLUTE_TIMEOUT_SECONDS = 28800  # 8 heures
 SESSION_IDLE_TIMEOUT_SECONDS = 1800  # 30 minutes
 SESSION_IDLE_TOUCH_INTERVAL_SECONDS = 60
 
 
 def is_session_hash_valid(user: User, session_hash: str | None) -> bool:
-    """Validate a session hash against the active SECRET_KEY and SECRET_KEY_FALLBACKS."""
+    """Valide un hash de session avec SECRET_KEY actif et SECRET_KEY_FALLBACKS."""
     if not session_hash:
         return False
     if constant_time_compare(session_hash, user.get_session_auth_hash()):
@@ -30,10 +30,10 @@ def open_authenticated_session(
     *,
     mfa_verified: bool,
 ) -> None:
-    """Open a JSON-safe authenticated Django session with an 8-hour absolute cap (§3.2).
+    """Ouvre une session Django authentifiée sûre pour JSON avec plafond absolu de 8 h (§3.2).
 
-    ``django.contrib.auth.login()`` already cycles/flushes the session key internally,
-    so no redundant ``cycle_key()`` call is performed here.
+    ``django.contrib.auth.login()`` renouvelle déjà la clé de session en interne,
+    aucun appel redondant à ``cycle_key()`` n'est donc effectué ici.
     """
     raw_request = getattr(request, "_request", request)
     login(raw_request, user, backend="django.contrib.auth.backends.ModelBackend")

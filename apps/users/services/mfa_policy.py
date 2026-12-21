@@ -1,4 +1,4 @@
-"""Project-level dependency injection slot for mandatory MFA evaluation in apps.users."""
+"""Point d'injection projet pour évaluer le MFA obligatoire dans apps.users."""
 
 from collections.abc import Callable
 
@@ -10,13 +10,13 @@ _mfa_required_checker: MFARequiredChecker | None = None
 
 
 def register_mfa_required_checker(checker: MFARequiredChecker) -> None:
-    """Register the project-level mandatory MFA evaluator without app import cycles."""
+    """Enregistre l'évaluateur de MFA obligatoire sans cycles d'imports entre apps."""
     global _mfa_required_checker
     _mfa_required_checker = checker
 
 
 def is_mfa_mandatory_for_user(user: User) -> bool:
-    """Evaluate mandatory MFA for a user via the injected checker (fail-closed if unwired)."""
+    """Évalue le MFA obligatoire via le contrôleur injecté (fail-closed si non câblé)."""
     if _mfa_required_checker is None:
         raise RuntimeError(
             "Mandatory MFA checker is not configured. "

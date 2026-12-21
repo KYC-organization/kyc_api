@@ -1,4 +1,4 @@
-"""Session absolute/idle timeout middleware and @skip_idle_touch decorator (§3.2)."""
+"""Middleware de timeout absolu/inactivité de session et décorateur @skip_idle_touch (§3.2)."""
 
 from collections.abc import Callable
 from typing import Any
@@ -12,22 +12,22 @@ from apps.users.services.sessions import (
     SESSION_IDLE_TOUCH_INTERVAL_SECONDS,
 )
 
-# Strict deny-by-default allowlist of HTTP status codes permitted to refresh last_activity_at.
+# Liste blanche stricte (deny-by-default) des codes HTTP autorisés à rafraîchir last_activity_at.
 IDLE_TOUCH_ALLOWED_STATUS_CODES: frozenset[int] = frozenset(
     {
-        # Business success responses
+        # Réponses de succès métier
         200,
         201,
         202,
         204,
-        # Legitimate redirects
+        # Redirections légitimes
         301,
         302,
         303,
         304,
         307,
         308,
-        # Non-security functional errors for an authenticated and authorized user
+        # Erreurs fonctionnelles hors sécurité pour un utilisateur authentifié et autorisé
         400,
         404,
         405,
@@ -51,18 +51,18 @@ LOGOUT_PATH = "/api/v1/auth/logout"
 
 
 def skip_idle_touch[F: Callable[..., Any]](view_func: F) -> F:
-    """Mark a view function or DRF view class so SessionTimeoutMiddleware skips idle touch."""
+    """Marque une vue ou classe DRF pour ignorer la mise à jour d'inactivité de session."""
     view_func.skip_idle_touch = True  # type: ignore[attr-defined]
     return view_func
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for pure integers (excluding bool)."""
+    """Retourne True uniquement pour les entiers stricts (hors bool)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _is_exempt_request(request: HttpRequest) -> bool:
-    """Return True for technical public routes and POST logout exempt from timeout enforcement."""
+    """Retourne True pour les routes publiques techniques et POST logout exemptés de timeout."""
     normalized_path = request.path.rstrip("/") or "/"
     if normalized_path in EXEMPT_PUBLIC_PATHS:
         return True
@@ -70,7 +70,7 @@ def _is_exempt_request(request: HttpRequest) -> bool:
 
 
 def _is_api_key_request(request: HttpRequest) -> bool:
-    """Return True when the request was authenticated via a B2B API key."""
+    """Retourne True lorsque la requête a été authentifiée par clé API B2B."""
     if getattr(request, "_is_api_key_auth", False):
         return True
     auth_header = request.META.get("HTTP_AUTHORIZATION", "")
@@ -78,7 +78,7 @@ def _is_api_key_request(request: HttpRequest) -> bool:
 
 
 def _build_session_timeout_response(code: str, detail: str) -> JsonResponse:
-    """Build a 401 JSON timeout response with Cache-Control: no-store."""
+    """Construit une réponse JSON 401 de timeout avec Cache-Control: no-store."""
     response = JsonResponse({"code": code, "detail": detail}, status=401)
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
@@ -86,7 +86,7 @@ def _build_session_timeout_response(code: str, detail: str) -> JsonResponse:
 
 
 class SessionTimeoutMiddleware:
-    """Enforce 8h absolute cap, 30m idle timeout, and allowlisted idle-activity refresh (§3.2)."""
+    """Applique plafond absolu 8h, timeout inactivité 30m et rafraîchissement filtré (§3.2)."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         self.get_response = get_response
@@ -98,7 +98,7 @@ class SessionTimeoutMiddleware:
         view_args: tuple[Any, ...],
         view_kwargs: dict[str, Any],
     ) -> None:
-        """Capture skip_idle_touch from either a function view decorator or DRF view_class."""
+        """Capture skip_idle_touch depuis un décorateur de vue fonction ou une view_class DRF."""
         view_class = getattr(view_func, "view_class", None)
         if getattr(view_func, "skip_idle_touch", False) or getattr(
             view_class, "skip_idle_touch", False
@@ -107,7 +107,7 @@ class SessionTimeoutMiddleware:
         return None
 
     def _check_session_timeouts(self, request: HttpRequest) -> JsonResponse | None:
-        """Validate absolute and idle timeouts on entry; flush and short-circuit if expired."""
+        """Valide les timeouts absolu et d'inactivité à l'entrée ; déconnecte si expiré."""
         now_ts = int(timezone.now().timestamp())
         abs_exp = request.session.get("session_absolute_expires_at")
         last_act = request.session.get("last_activity_at")
@@ -132,7 +132,7 @@ class SessionTimeoutMiddleware:
         request: HttpRequest,
         response: HttpResponseBase,
     ) -> None:
-        """Refresh last_activity_at on response exit only when all 5 §3.2 conditions hold."""
+        """Rafraîchit last_activity_at en sortie si les 5 conditions du §3.2 sont réunies."""
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return

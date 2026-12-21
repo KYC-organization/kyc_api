@@ -1,4 +1,4 @@
-"""PostgreSQL-authoritative MFA services, challenge consumption, and lockout policy (§3.4–§3.6)."""
+"""Services MFA autoritaires sur PostgreSQL, consommation de challenges et blocage (§3.4–§3.6)."""
 
 import math
 import uuid
@@ -60,7 +60,7 @@ MFA_LOCKOUT_DURATION = timedelta(minutes=15)
 
 @dataclass(frozen=True)
 class EnrollMFAResult:
-    """One-time TOTP enrollment secret and otpauth URI returned to the caller."""
+    """Secret d'enrôlement TOTP à usage unique et URI otpauth retournés à l'appelant."""
 
     secret: str
     provisioning_uri: str
@@ -72,7 +72,7 @@ class EnrollMFAResult:
 
 @dataclass(frozen=True)
 class ConfirmMFAResult:
-    """Committed MFA activation result with one-time plaintext recovery codes."""
+    """Résultat validé d'activation MFA avec codes de récupération en clair à usage unique."""
 
     user: User
     recovery_codes: list[str]
@@ -87,7 +87,7 @@ class ConfirmMFAResult:
 
 @dataclass(frozen=True)
 class VerifyMFAResult:
-    """Committed MFA verification result ready for post-commit session opening."""
+    """Résultat validé de vérification MFA prêt pour l'ouverture de session post-commit."""
 
     user: User
     used_recovery_code: bool
@@ -95,7 +95,7 @@ class VerifyMFAResult:
 
 @dataclass(frozen=True)
 class _FailureOutcome:
-    """Internal marker returned from transaction.atomic() so PG commits before raising."""
+    """Marqueur interne renvoyé de transaction.atomic() pour valider PG avant l'exception."""
 
     locked: bool
     retry_after: int = 0
@@ -109,12 +109,12 @@ def consume_mfa_challenge(
     consumed_at: datetime,
     expires_at: datetime,
 ) -> bool:
-    """Durably consume a pre-auth MFA challenge in PostgreSQL (§3.4.A).
+    """Consomme durablement un challenge MFA pré-auth dans PostgreSQL (§3.4.A).
 
-    Returns True when a new row was inserted, False on UNIQUE(challenge_hash)
-    conflict. NOT NULL and CHECK violations always raise IntegrityError even when
-    challenge_hash already exists; an invalid user_id FK raises IntegrityError when
-    challenge_hash is new.
+    Retourne True lorsqu'une nouvelle ligne est insérée, False en cas de conflit
+    UNIQUE(challenge_hash). Les violations NOT NULL et CHECK lèvent toujours
+    IntegrityError même si challenge_hash existe déjà ; une FK user_id invalide
+    lève IntegrityError lorsque challenge_hash est nouveau.
     """
     table = connection.ops.quote_name(ConsumedMFAChallenge._meta.db_table)
     pk_param = ConsumedMFAChallenge._meta.pk.get_db_prep_save(
@@ -152,12 +152,12 @@ def consume_mfa_challenge(
 
 
 def _lock_user(user_id: uuid.UUID) -> User:
-    """Acquire the canonical row lock on User."""
+    """Acquiert le verrou de ligne canonique sur User."""
     return User.objects.select_for_update().get(pk=user_id)
 
 
 def _lock_user_mfa(user: User) -> UserMFA | None:
-    """Acquire the canonical row lock on UserMFA after User."""
+    """Acquiert le verrou de ligne canonique sur UserMFA après User."""
     return UserMFA.objects.select_for_update().filter(user=user).first()
 
 
@@ -168,7 +168,7 @@ def _validate_preauth_under_lock(
     expected_purpose: str,
     now: datetime,
 ) -> datetime:
-    """Revalidate a pre-auth challenge against locked PostgreSQL state (§3.4.C)."""
+    """Revalide un challenge pré-auth par rapport à l'état PostgreSQL verrouillé (§3.4.C)."""
     if challenge.purpose != expected_purpose:
         raise PreAuthInvalidError()
     if not locked_user.is_active or str(locked_user.session_nonce) != challenge.session_nonce:
@@ -183,13 +183,13 @@ def _validate_preauth_under_lock(
 
 
 def _validate_session_under_lock(locked_user: User, session_hash: str | None) -> None:
-    """Revalidate active user and session hash after locking User."""
+    """Revalide l'utilisateur actif et le hash de session après verrouillage de User."""
     if not locked_user.is_active or not is_session_hash_valid(locked_user, session_hash):
         raise SessionInvalidError()
 
 
 def _enforce_or_reset_lockout(user_mfa: UserMFA, *, now: datetime) -> None:
-    """Reject active lockouts without extending them; reset expired lockouts to zero (§3.4.B)."""
+    """Rejette les blocages actifs sans les prolonger ; remet à zéro les blocages expirés."""
     if user_mfa.locked_until is None:
         return
     if user_mfa.locked_until > now:
@@ -211,7 +211,7 @@ def _persist_failed_attempt_in_tx(
     failure_audit_action: str,
     request_meta: dict[str, str | None],
 ) -> _FailureOutcome:
-    """Persist failed_attempts / lockout + AuditLog inside the active PG transaction (§3.4.B)."""
+    """Persiste failed_attempts / blocage + AuditLog dans la transaction PG active (§3.4.B)."""
     user_mfa.failed_attempts += 1
     if user_mfa.failed_attempts >= MFA_MAX_FAILED_ATTEMPTS:
         user_mfa.locked_until = now + MFA_LOCKOUT_DURATION
@@ -256,7 +256,7 @@ def _finalize_failure_after_commit(
     challenge: PreAuthChallengeData | None,
     redis_client: Any = None,
 ) -> None:
-    """Apply best-effort Redis updates after PG COMMIT and raise the matching MFA exception."""
+    """Applique les mises à jour Redis best-effort après COMMIT PG puis lève l'exception MFA."""
     if outcome.locked:
         if challenge is not None:
             delete_preauth_challenge_best_effort(
@@ -278,7 +278,7 @@ def _finalize_failure_after_commit(
 
 
 def _replace_recovery_codes(user: User) -> list[str]:
-    """Delete previous recovery codes and persist 10 newly hashed single-use codes."""
+    """Supprime les anciens codes de récupération et persiste 10 nouveaux codes hachés."""
     raw_codes = generate_recovery_codes(RECOVERY_CODE_COUNT)
     RecoveryCode.objects.filter(user=user).delete()
     RecoveryCode.objects.bulk_create(
@@ -288,7 +288,7 @@ def _replace_recovery_codes(user: User) -> list[str]:
 
 
 def _match_unused_recovery_code(user: User, raw_code: str) -> RecoveryCode | None:
-    """Lock unused recovery codes in deterministic id ASC order and find a match."""
+    """Verrouille les codes de récupération non utilisés par id croissant et cherche un match."""
     unused_codes = list(
         RecoveryCode.objects.select_for_update()
         .filter(user=user, used_at__isnull=True)
@@ -308,7 +308,7 @@ def enroll_mfa(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> EnrollMFAResult:
-    """Create or replace a pending TOTP enrollment without consuming pre-auth challenge (§3.4.C)."""
+    """Crée ou remplace un enrôlement TOTP en attente sans consommer le challenge pré-auth."""
     current_time = now or timezone.now()
     raw_secret = generate_totp_secret()
     encrypted_secret = encrypt_totp_secret(raw_secret)
@@ -375,7 +375,7 @@ def confirm_mfa(
     now: datetime | None = None,
     redis_client: Any = None,
 ) -> ConfirmMFAResult:
-    """Confirm pending TOTP enrollment, activate MFA, and generate 10 recovery codes (§3.4.C)."""
+    """Confirme l'enrôlement TOTP en attente, active la MFA et génère 10 codes de récupération."""
     current_time = now or timezone.now()
     failure_outcome: _FailureOutcome | None = None
     confirmed_user: User | None = None
@@ -451,7 +451,7 @@ def confirm_mfa(
             )
             recovery_codes = _replace_recovery_codes(locked_user)
 
-            # Voluntary activation rotates session_nonce to invalidate other devices (§3.4.C).
+            # L'activation volontaire tourne session_nonce pour invalider les autres appareils.
             if challenge is None:
                 locked_user.session_nonce = uuid.uuid4()
                 locked_user.save(update_fields=["session_nonce"])
@@ -500,7 +500,7 @@ def verify_mfa(
     now: datetime | None = None,
     redis_client: Any = None,
 ) -> VerifyMFAResult:
-    """Verify TOTP or single-use recovery code for a pre-auth mfa_verify challenge (§3.4.C)."""
+    """Vérifie un code TOTP ou de récupération pour un challenge pré-auth mfa_verify (§3.4.C)."""
     current_time = now or timezone.now()
     failure_outcome: _FailureOutcome | None = None
     verified_user: User | None = None
@@ -605,7 +605,7 @@ def logout_preauth_challenge(
     now: datetime | None = None,
     redis_client: Any = None,
 ) -> bool:
-    """Idempotently consume a pre-auth challenge and record a single AuditLog (§3.4.A, §3.4.C)."""
+    """Consomme de manière idempotente un challenge pré-auth avec un seul AuditLog (§3.4)."""
     current_time = now or timezone.now()
     expires_at = datetime.fromtimestamp(challenge.expires_at, tz=UTC)
     consumed = False
@@ -647,7 +647,7 @@ def disable_mfa(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> None:
-    """Disable voluntary MFA after revalidating policy, password, and MFA factor (§3.6)."""
+    """Désactive une MFA volontaire après revalidation politique, mot de passe et facteur MFA."""
     current_time = now or timezone.now()
     failure_outcome: _FailureOutcome | None = None
 

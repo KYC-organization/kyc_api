@@ -1,4 +1,4 @@
-"""CSRF, Login (§6), Logout (§3.2/§3.4.C), and MFA endpoints (§3.4–§3.6)."""
+"""Endpoints CSRF, connexion (§6), déconnexion (§3.2/§3.4.C) et MFA (§3.4–§3.6)."""
 
 from django.conf import settings
 from django.contrib.auth import HASH_SESSION_KEY, logout, update_session_auth_hash
@@ -71,14 +71,14 @@ from apps.users.throttles import (
 
 
 def _apply_no_store_headers(response: Response) -> Response:
-    """Apply strict no-store caching headers on security-sensitive auth responses."""
+    """Applique les en-têtes stricts no-store sur les réponses d'authentification sensibles."""
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
 
 
 def _delete_session_cookie(response: Response) -> None:
-    """Clear the Django session cookie using the configured cookie attributes."""
+    """Supprime le cookie de session Django avec les attributs configurés."""
     response.delete_cookie(
         settings.SESSION_COOKIE_NAME,
         path=settings.SESSION_COOKIE_PATH,
@@ -88,7 +88,7 @@ def _delete_session_cookie(response: Response) -> None:
 
 
 def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
-    """Extract safe request metadata for AuditLog entries."""
+    """Extrait les métadonnées sûres de la requête pour les entrées AuditLog."""
     return {
         "ip_address": request.META.get("REMOTE_ADDR"),
         "user_agent": request.META.get("HTTP_USER_AGENT", ""),
@@ -97,7 +97,7 @@ def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
 
 
 def _extract_mfa_auth_context(request: Request) -> tuple[PreAuthChallengeData | None, str | None]:
-    """Return (preauth_challenge, None) for pre-auth or (None, session_hash) for sessions."""
+    """Retourne (preauth_challenge, None) en pré-auth ou (None, session_hash) en session."""
     if isinstance(request.auth, PreAuthChallengeData):
         return request.auth, None
     session_hash = request._request.session.get(HASH_SESSION_KEY)
@@ -105,7 +105,7 @@ def _extract_mfa_auth_context(request: Request) -> tuple[PreAuthChallengeData | 
 
 
 def _record_login_failure_audit(request: Request, decision: LoginDecision) -> None:
-    """Record a failed login AuditLog using SHA-256 email hash only (never raw email)."""
+    """Enregistre un AuditLog d'échec de connexion avec hash SHA-256 uniquement (jamais l'email)."""
     meta = _get_audit_request_meta(request)
     if decision.user is not None:
         record_audit_event(
@@ -134,7 +134,7 @@ def _record_login_failure_audit(request: Request, decision: LoginDecision) -> No
 
 
 def _handle_preauth_login_step(request: Request, decision: LoginDecision) -> Response:
-    """Issue Redis pre-auth challenge and HttpOnly cookie for MFA verify/enrollment."""
+    """Émet le challenge pré-auth Redis et le cookie HttpOnly pour vérification/enrôlement MFA."""
     assert decision.user is not None
     assert decision.preauth_purpose is not None
     try:
@@ -167,10 +167,10 @@ def _handle_preauth_login_step(request: Request, decision: LoginDecision) -> Res
 
 
 class _MFAAuthAPIView(APIView):
-    """Base APIView translating MFA domain and pre-auth exceptions into structured JSON."""
+    """APIView de base traduisant les exceptions métier MFA et pré-auth en JSON structuré."""
 
     def handle_exception(self, exc: Exception) -> Response:
-        """Map MFAError and pre-auth exceptions with Cache-Control: no-store and cookie cleanup."""
+        """Traduit MFAError et erreurs pré-auth avec Cache-Control: no-store et purge cookie."""
         if isinstance(exc, MFAError):
             response = Response(exc.to_payload(), status=exc.status_code)
             if exc.clear_preauth_cookie:
@@ -197,21 +197,21 @@ class _MFAAuthAPIView(APIView):
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
 class CsrfTokenView(APIView):
-    """Issue the csrftoken cookie and return its value in JSON for SPA clients (§3.8)."""
+    """Émet le cookie csrftoken et retourne sa valeur en JSON pour les clients SPA (§3.8)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
 
     @extend_schema(responses=CsrfTokenResponseSerializer)
     def get(self, request: Request) -> Response:
-        """Return a fresh or existing CSRF token and set the host-only csrftoken cookie."""
+        """Retourne un jeton CSRF neuf ou existant et pose le cookie csrftoken host-only."""
         token = get_token(request)
         return _apply_no_store_headers(Response({"csrfToken": token}, status=status.HTTP_200_OK))
 
 
 @method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
-    """Authenticate credentials and execute the 4 login branches of §6."""
+    """Authentifie les identifiants et exécute les 4 branches de connexion du §6."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -222,7 +222,7 @@ class LoginView(APIView):
         responses=LoginResponseSerializer,
     )
     def post(self, request: Request) -> Response:
-        """Verify email/password and either open a session or start an MFA pre-auth challenge."""
+        """Vérifie email/mot de passe et ouvre une session ou démarre un challenge pré-auth MFA."""
         serializer = LoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -260,7 +260,7 @@ class LoginView(APIView):
 
 
 def _flush_django_session_if_present(request: Request) -> None:
-    """Flush any underlying Django session and record AUTH_LOGOUT when authenticated."""
+    """Vide toute session Django sous-jacente et journalise AUTH_LOGOUT si authentifié."""
     raw_request = request._request
     if raw_request.user and raw_request.user.is_authenticated:
         actor_user = raw_request.user
@@ -278,13 +278,13 @@ def _flush_django_session_if_present(request: Request) -> None:
 
 @method_decorator(csrf_protect, name="dispatch")
 class LogoutView(_MFAAuthAPIView):
-    """Idempotent CSRF-protected logout for both Django sessions and pre-auth cookies."""
+    """Déconnexion idempotente protégée CSRF pour sessions Django et cookies pré-auth."""
 
     authentication_classes = [PreAuthCookieAuthentication, SessionAuthentication]
     permission_classes = [AllowAny]
 
     def handle_exception(self, exc: Exception) -> Response:
-        """Keep logout idempotent (204) even if the pre-auth cookie already expired or vanished."""
+        """Garde la déconnexion idempotente (204) même si le cookie pré-auth a expiré."""
         if isinstance(exc, PreAuthRejectedAPIException):
             _flush_django_session_if_present(self.request)
             response = Response(status=status.HTTP_204_NO_CONTENT)
@@ -295,7 +295,7 @@ class LogoutView(_MFAAuthAPIView):
 
     @extend_schema(request=None, responses={204: None})
     def post(self, request: Request) -> Response:
-        """Consume any active pre-auth challenge and/or flush any Django session idempotently."""
+        """Consomme tout challenge pré-auth actif et vide la session Django de façon idempotente."""
         if isinstance(request.auth, PreAuthChallengeData):
             logout_preauth_challenge(
                 challenge=request.auth,
@@ -310,14 +310,14 @@ class LogoutView(_MFAAuthAPIView):
 
 
 class MFAEnrollView(_MFAAuthAPIView):
-    """Start TOTP enrollment in pre-auth (mfa_enrollment) or voluntary session mode (§3.4.C)."""
+    """Démarre l'enrôlement TOTP en pré-auth (mfa_enrollment) ou session volontaire (§3.4.C)."""
 
     authentication_classes = [PreAuthCookieAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
     @extend_schema(request=None, responses=MFAEnrollResponseSerializer)
     def post(self, request: Request) -> Response:
-        """Generate and store an encrypted pending TOTP secret without consuming pre-auth."""
+        """Génère et stocke un secret TOTP chiffré en attente sans consommer le pré-auth."""
         challenge, session_hash = _extract_mfa_auth_context(request)
         result = enroll_mfa(
             user_id=request.user.id,
@@ -338,7 +338,7 @@ class MFAEnrollView(_MFAAuthAPIView):
 
 
 class MFAConfirmView(_MFAAuthAPIView):
-    """Confirm pending TOTP enrollment and issue 10 one-time recovery codes (§3.4.C)."""
+    """Confirme l'enrôlement TOTP en attente et émet 10 codes de récupération uniques (§3.4.C)."""
 
     authentication_classes = [PreAuthCookieAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
@@ -348,7 +348,7 @@ class MFAConfirmView(_MFAAuthAPIView):
         responses=MFAConfirmResponseSerializer,
     )
     def post(self, request: Request) -> Response:
-        """Validate first TOTP code, commit MFA activation, and open/upgrade the session."""
+        """Valide le 1er code TOTP, active la MFA et ouvre ou met à niveau la session."""
         serializer = MFAConfirmRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -380,7 +380,7 @@ class MFAConfirmView(_MFAAuthAPIView):
 
 
 class MFAVerifyView(_MFAAuthAPIView):
-    """Verify TOTP or recovery code for an mfa_verify pre-auth challenge (§3.4.C)."""
+    """Vérifie un code TOTP ou de récupération pour un challenge pré-auth mfa_verify (§3.4.C)."""
 
     authentication_classes = [PreAuthCookieAuthentication]
     permission_classes = [IsAuthenticated]
@@ -390,7 +390,7 @@ class MFAVerifyView(_MFAAuthAPIView):
         responses=MFAVerifyResponseSerializer,
     )
     def post(self, request: Request) -> Response:
-        """Validate TOTP/recovery code, consume pre-auth durably, and open the Django session."""
+        """Valide TOTP/code de récupération, consomme le pré-auth et ouvre la session Django."""
         serializer = MFAVerifyRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         assert isinstance(request.auth, PreAuthChallengeData)
@@ -410,14 +410,14 @@ class MFAVerifyView(_MFAAuthAPIView):
 
 
 class MFADisableView(_MFAAuthAPIView):
-    """Disable voluntary MFA (forbidden whenever mandatory MFA applies) (§3.6)."""
+    """Désactive la MFA volontaire (interdit dès que la MFA obligatoire s'applique) (§3.6)."""
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
     @extend_schema(request=MFADisableRequestSerializer, responses={204: None})
     def post(self, request: Request) -> Response:
-        """Verify password + MFA factor, disable voluntary MFA, rotate nonce, and log out."""
+        """Vérifie mot de passe + facteur MFA, désactive la MFA, tourne le nonce et déconnecte."""
         serializer = MFADisableRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         _, session_hash = _extract_mfa_auth_context(request)
@@ -438,7 +438,7 @@ class MFADisableView(_MFAAuthAPIView):
 
 
 class RegisterView(_MFAAuthAPIView):
-    """Public throttled user registration with anti-enumeration (§7.1)."""
+    """Inscription utilisateur publique limitée en débit avec anti-énumération (§7.1)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -449,7 +449,7 @@ class RegisterView(_MFAAuthAPIView):
         responses={202: GenericDetailResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Create an unverified user (if eligible) and dispatch verification email via Celery."""
+        """Crée un utilisateur non vérifié (si éligible) et envoie l'email via Celery."""
         serializer = RegisterRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         register_user(
@@ -472,7 +472,7 @@ class RegisterView(_MFAAuthAPIView):
 
 
 class VerifyEmailView(_MFAAuthAPIView):
-    """Public endpoint consuming a single-use 24-hour EmailVerificationToken (§7.1)."""
+    """Endpoint public consommant un EmailVerificationToken (24 h, usage unique) (§7.1)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -482,7 +482,7 @@ class VerifyEmailView(_MFAAuthAPIView):
         responses={200: GenericDetailResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Verify email ownership from a valid single-use verification token."""
+        """Vérifie la propriété de l'adresse email via un jeton valide à usage unique."""
         serializer = VerifyEmailRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         verify_email_token(
@@ -498,7 +498,7 @@ class VerifyEmailView(_MFAAuthAPIView):
 
 
 class PasswordResetRequestView(_MFAAuthAPIView):
-    """Public throttled password reset request with anti-enumeration (§3.6)."""
+    """Demande publique de réinitialisation de mot de passe avec anti-énumération (§3.6)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -509,7 +509,7 @@ class PasswordResetRequestView(_MFAAuthAPIView):
         responses={202: GenericDetailResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Dispatch a 30-minute password reset email if the account exists and is active."""
+        """Envoie un email de réinitialisation (30 min) si le compte existe et est actif."""
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         request_password_reset(
@@ -530,7 +530,7 @@ class PasswordResetRequestView(_MFAAuthAPIView):
 
 
 class PasswordResetConfirmView(_MFAAuthAPIView):
-    """Public endpoint consuming a PasswordResetToken and rotating session_nonce (§3.6)."""
+    """Endpoint public consommant un PasswordResetToken et tournant session_nonce (§3.6)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -540,7 +540,7 @@ class PasswordResetConfirmView(_MFAAuthAPIView):
         responses={200: GenericDetailResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Set a new password and immediately invalidate all existing sessions and challenges."""
+        """Définit le nouveau mot de passe et invalide immédiatement sessions et challenges."""
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         confirm_password_reset(
