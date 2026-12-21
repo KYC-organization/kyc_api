@@ -191,6 +191,24 @@ VERIFICATION_DOCUMENT_RETENTION_DAYS: int = env.int(
     default=30,
 )
 
+# Limites d'upload Django et bornes multipart pour les vérifications (Phase 3B).
+DATA_UPLOAD_MAX_MEMORY_SIZE: int = env.int(
+    "DATA_UPLOAD_MAX_MEMORY_SIZE",
+    default=1 * 1024 * 1024,
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE: int = env.int(
+    "FILE_UPLOAD_MAX_MEMORY_SIZE",
+    default=5 * 1024 * 1024,
+)
+VERIFICATION_MAX_REQUEST_BYTES: int = env.int(
+    "VERIFICATION_MAX_REQUEST_BYTES",
+    default=11 * 1024 * 1024,
+)
+VERIFICATION_MAX_FILES_PER_REQUEST: int = env.int(
+    "VERIFICATION_MAX_FILES_PER_REQUEST",
+    default=2,
+)
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK: dict[str, Any] = {
@@ -211,6 +229,8 @@ REST_FRAMEWORK: dict[str, Any] = {
         "register_email": "10/min",
         "password_reset_ip": "20/min",
         "password_reset_email": "10/min",
+        "verifications_create": env("THROTTLE_VERIFICATIONS_CREATE_RATE", default="30/min"),
+        "verifications_read": env("THROTTLE_VERIFICATIONS_READ_RATE", default="120/min"),
     },
 }
 
