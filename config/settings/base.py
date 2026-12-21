@@ -5,6 +5,7 @@ from typing import Any
 
 import environ
 from corsheaders.defaults import default_headers
+from kombu import Queue
 
 from config.settings.validators import parse_api_key_peppers
 
@@ -253,7 +254,61 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_CONCURRENCY: int = env.int("CELERY_WORKER_CONCURRENCY", default=2)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_SOFT_TIME_LIMIT: int = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=240)
 CELERY_TASK_TIME_LIMIT: int = env.int("CELERY_TASK_TIME_LIMIT", default=300)
+# visibility_timeout doit dépasser la durée maximale cumulée d'une tâche et de ses retries.
+CELERY_BROKER_VISIBILITY_TIMEOUT: int = env.int(
+    "CELERY_BROKER_VISIBILITY_TIMEOUT",
+    default=3600,
+)
+CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, Any] = {
+    "visibility_timeout": CELERY_BROKER_VISIBILITY_TIMEOUT,
+}
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_QUEUES = (
+    Queue("default"),
+    Queue("verifications"),
+    Queue("maintenance"),
+)
+CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
+    "apps.verifications.tasks.process_verification": {"queue": "verifications"},
+    "apps.verifications.tasks.recover_stalled_verifications": {"queue": "maintenance"},
+    "apps.verifications.tasks.purge_expired_verification_documents": {"queue": "maintenance"},
+    "apps.users.tasks.purge_expired_consumed_mfa_challenges": {"queue": "maintenance"},
+}
+
+# Traitement asynchrone des vérifications (Phase 4) : moteur, délais et plafond unique.
+VERIFICATION_ENGINE: str = env("VERIFICATION_ENGINE", default="simulated")
+VERIFICATION_TASK_SOFT_TIME_LIMIT: int = env.int("VERIFICATION_TASK_SOFT_TIME_LIMIT", default=60)
+VERIFICATION_TASK_TIME_LIMIT: int = env.int("VERIFICATION_TASK_TIME_LIMIT", default=120)
+# Plafond unique cumulé (retries Celery + rattrapages Beat) pour une vérification.
+VERIFICATION_MAX_PROCESSING_ATTEMPTS: int = env.int(
+    "VERIFICATION_MAX_PROCESSING_ATTEMPTS",
+    default=4,
+)
+VERIFICATION_RETRY_BASE_DELAY_SECONDS: int = env.int(
+    "VERIFICATION_RETRY_BASE_DELAY_SECONDS",
+    default=10,
+)
+VERIFICATION_RETRY_MAX_DELAY_SECONDS: int = env.int(
+    "VERIFICATION_RETRY_MAX_DELAY_SECONDS",
+    default=120,
+)
+VERIFICATION_STALE_PROCESSING_SECONDS: int = env.int(
+    "VERIFICATION_STALE_PROCESSING_SECONDS",
+    default=300,
+)
+VERIFICATION_STALE_PENDING_SECONDS: int = env.int(
+    "VERIFICATION_STALE_PENDING_SECONDS",
+    default=300,
+)
+VERIFICATION_PURGE_BATCH_SIZE: int = env.int("VERIFICATION_PURGE_BATCH_SIZE", default=100)
+
 CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "purge-expired-consumed-mfa-challenges": {
         "task": "apps.users.tasks.purge_expired_consumed_mfa_challenges",

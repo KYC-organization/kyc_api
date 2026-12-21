@@ -108,6 +108,14 @@ class Verification(models.Model):
         choices=VerificationStatus.choices,
         default=VerificationStatus.PENDING,
     )
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
+    # Code d'erreur technique sans PII exposé uniquement lorsque status='failed'.
+    error_code = models.CharField(max_length=64, blank=True, default="")
+    # Compteur unique cumulé de prises en charge (retries Celery + rattrapages Beat).
+    processing_attempts = models.PositiveSmallIntegerField(default=0)
+    documents_purged_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField()
@@ -130,6 +138,15 @@ class Verification(models.Model):
                 name="idx_verif_co_env_extref",
             ),
             models.Index(fields=("expires_at",), name="idx_verif_expires_at"),
+            models.Index(fields=("status", "created_at"), name="idx_verif_status_created"),
+            models.Index(
+                fields=("status", "processing_started_at"),
+                name="idx_verif_status_started",
+            ),
+            models.Index(
+                fields=("expires_at", "documents_purged_at"),
+                name="idx_verif_expires_purged",
+            ),
         ]
         constraints = [
             models.CheckConstraint(
@@ -155,6 +172,47 @@ class Verification(models.Model):
             models.CheckConstraint(
                 condition=Q(expires_at__gt=F("created_at")),
                 name="ck_verif_expires_after_created",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status=VerificationStatus.PENDING)
+                    | (Q(completed_at__isnull=True) & Q(failed_at__isnull=True) & Q(error_code=""))
+                ),
+                name="ck_verif_state_pending",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status=VerificationStatus.PROCESSING)
+                    | (
+                        Q(processing_started_at__isnull=False)
+                        & Q(completed_at__isnull=True)
+                        & Q(failed_at__isnull=True)
+                        & Q(error_code="")
+                    )
+                ),
+                name="ck_verif_state_processing",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status=VerificationStatus.COMPLETED)
+                    | (
+                        Q(completed_at__isnull=False)
+                        & Q(failed_at__isnull=True)
+                        & Q(error_code="")
+                    )
+                ),
+                name="ck_verif_state_completed",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status=VerificationStatus.FAILED)
+                    | (
+                        Q(failed_at__isnull=False)
+                        & Q(completed_at__isnull=True)
+                        & ~Q(error_code="")
+                    )
+                ),
+                name="ck_verif_state_failed",
             ),
         ]
 

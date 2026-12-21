@@ -590,7 +590,16 @@ def _persist_submitted_verification(
                 },
                 **audit_meta,
             )
+        # Met en file la tâche Celery uniquement après COMMIT PostgreSQL (jamais avant).
+        transaction.on_commit(lambda: _enqueue_after_commit(verification.id))
         return verification
+
+
+def _enqueue_after_commit(verification_id: uuid.UUID) -> None:
+    """Callback transaction.on_commit déléguant l'enfilement au service de traitement."""
+    from apps.verifications.services.processing import enqueue_verification_processing
+
+    enqueue_verification_processing(verification_id)
 
 
 def _build_prepared_documents(

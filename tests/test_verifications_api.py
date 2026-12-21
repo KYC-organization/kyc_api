@@ -965,7 +965,10 @@ def test_get_verifications_isolation_filters_pagination_and_uniform_404(tmp_path
             mode=VerificationMode.EXTRACTION,
             external_reference="REF-BETA",
         )
-        Verification.objects.filter(pk=verif_a2.pk).update(status=VerificationStatus.COMPLETED)
+        Verification.objects.filter(pk=verif_a2.pk).update(
+            status=VerificationStatus.COMPLETED,
+            completed_at=timezone.now(),
+        )
 
         resp_a_live = client.post(
             "/api/v1/verifications",

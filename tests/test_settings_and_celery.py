@@ -175,3 +175,37 @@ def test_validate_production_crypto_settings_accepts_valid_values() -> None:
     """La validation crypto de prod réussit avec une vraie clé Fernet et un pepper fort."""
     valid_fernet_key = Fernet.generate_key().decode("ascii")
     validate_production_crypto_settings(valid_fernet_key, {1: "p" * 48}, 1)
+
+
+def test_celery_reliability_queues_and_visibility_timeout_coherence() -> None:
+    """Vérifie acks_late, files dédiées et visibility_timeout > time_limit total avec retries."""
+    assert settings.CELERY_TASK_ACKS_LATE is True
+    assert settings.CELERY_TASK_REJECT_ON_WORKER_LOST is True
+    assert settings.CELERY_WORKER_PREFETCH_MULTIPLIER == 1
+    assert settings.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP is True
+
+    queue_names = {queue.name for queue in settings.CELERY_TASK_QUEUES}
+    assert {"default", "verifications", "maintenance"}.issubset(queue_names)
+    assert settings.CELERY_TASK_ROUTES["apps.verifications.tasks.process_verification"] == {
+        "queue": "verifications",
+    }
+
+    soft_limit = settings.VERIFICATION_TASK_SOFT_TIME_LIMIT
+    hard_limit = settings.VERIFICATION_TASK_TIME_LIMIT
+    global_limit = settings.CELERY_TASK_TIME_LIMIT
+    max_attempts = settings.VERIFICATION_MAX_PROCESSING_ATTEMPTS
+    base_delay = settings.VERIFICATION_RETRY_BASE_DELAY_SECONDS
+    max_delay = settings.VERIFICATION_RETRY_MAX_DELAY_SECONDS
+    visibility_timeout = settings.CELERY_BROKER_TRANSPORT_OPTIONS["visibility_timeout"]
+
+    assert 0 < soft_limit < hard_limit <= global_limit
+    assert settings.VERIFICATION_STALE_PROCESSING_SECONDS > hard_limit
+
+    # Durée cumulée maximale (toutes tentatives + délais de backoff bornés) < visibility_timeout.
+    total_retry_wait = sum(
+        min(base_delay * (2**idx), max_delay) for idx in range(max_attempts - 1)
+    )
+    worst_case_total_seconds = (max_attempts * hard_limit) + total_retry_wait
+    assert visibility_timeout > worst_case_total_seconds
+    assert visibility_timeout > global_limit
+

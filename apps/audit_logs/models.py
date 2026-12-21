@@ -125,6 +125,17 @@ class AuditAction(models.TextChoices):
         "Verification document stored",
     )
     VERIFICATION_REJECTED = "verification.rejected", "Verification rejected"
+    VERIFICATION_PROCESSING_STARTED = (
+        "verification.processing_started",
+        "Verification processing started",
+    )
+    VERIFICATION_COMPLETED = "verification.completed", "Verification completed"
+    VERIFICATION_FAILED = "verification.failed", "Verification failed"
+    VERIFICATION_RECOVERED = "verification.recovered", "Verification recovered"
+    VERIFICATION_DOCUMENTS_PURGED = (
+        "verification.documents_purged",
+        "Verification documents purged",
+    )
 
 
 class AuditLog(models.Model):
