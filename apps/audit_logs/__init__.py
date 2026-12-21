@@ -1,1 +1,1 @@
-"""Append-only audit logging application."""
+"""Application de journalisation d'audit en ajout seul."""
