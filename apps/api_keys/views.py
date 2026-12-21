@@ -1,4 +1,4 @@
-"""Tenant-scoped B2B API key HTTP endpoints with mandatory post-lock RBAC/MFA/session guards."""
+"""Endpoints HTTP tenant de clés API B2B avec garde post-verrou RBAC/MFA/session."""
 
 import uuid
 from typing import Any
@@ -40,14 +40,14 @@ from apps.users.permissions import RequireMFAIfMandatory
 
 
 def _apply_no_store_headers(response: Response) -> Response:
-    """Attach strict no-store headers on API key management responses."""
+    """Ajoute des en-têtes no-store stricts aux réponses de gestion des clés API."""
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
 
 
 def _build_audit_context(request: Request) -> AuditRequestContext:
-    """Build AuditRequestContext from safe HTTP request headers."""
+    """Construit un AuditRequestContext depuis les en-têtes HTTP sûrs de la requête."""
     return AuditRequestContext(
         ip_address=request.META.get("REMOTE_ADDR"),
         user_agent=request.META.get("HTTP_USER_AGENT", ""),
@@ -56,7 +56,7 @@ def _build_audit_context(request: Request) -> AuditRequestContext:
 
 
 def _serialize_api_key(api_key: APIKey, *, raw_key: str | None = None) -> dict[str, Any]:
-    """Serialize safe APIKey metadata (and one-time raw_key only when explicitly provided)."""
+    """Sérialise les métadonnées sûres d'une APIKey (et raw_key unique si fourni)."""
     scopes = sorted(
         assignment.scope.code
         for assignment in api_key.scope_assignments.select_related("scope").all()
@@ -81,13 +81,13 @@ def _serialize_api_key(api_key: APIKey, *, raw_key: str | None = None) -> dict[s
 
 
 class _BaseTenantAPIKeyView(APIView):
-    """Shared authentication, tenant RBAC/MFA permissions, and error handling for API key views."""
+    """Authentification, permissions RBAC/MFA tenant et gestion d'erreurs des vues clés API."""
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated, RequireMFAIfMandatory, HasTenantPermission]
 
     def handle_exception(self, exc: Exception) -> Response:
-        """Translate CompanyError and APIKeyServiceError into structured no-store JSON responses."""
+        """Traduit CompanyError et APIKeyServiceError en réponses JSON structurées no-store."""
         if isinstance(exc, CompanyError):
             return _apply_no_store_headers(Response(exc.to_payload(), status=exc.status_code))
         if isinstance(exc, APIKeyServiceError):
@@ -97,12 +97,12 @@ class _BaseTenantAPIKeyView(APIView):
         return super().handle_exception(exc)
 
     def _get_company(self, request: Request) -> Company:
-        """Return the Company resolved and authorized by HasTenantPermission."""
+        """Retourne la Company résolue et autorisée par HasTenantPermission."""
         return request.tenant_company  # type: ignore[attr-defined, no-any-return]
 
 
 class CompanyAPIKeyListCreateView(_BaseTenantAPIKeyView):
-    """List company API keys (api_keys.read) or create a new key (api_keys.manage)."""
+    """Liste les clés API (api_keys.read) ou crée une nouvelle clé (api_keys.manage)."""
 
     tenant_permission_by_method = {
         "GET": "api_keys.read",
@@ -115,7 +115,7 @@ class CompanyAPIKeyListCreateView(_BaseTenantAPIKeyView):
 
     @extend_schema(responses={200: APIKeySummarySerializer(many=True)})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Return safe metadata for all API keys belonging to the company."""
+        """Retourne les métadonnées sûres de toutes les clés API de l'entreprise."""
         company = self._get_company(request)
         keys = (
             APIKey.objects.filter(company=company)
@@ -131,7 +131,7 @@ class CompanyAPIKeyListCreateView(_BaseTenantAPIKeyView):
         responses={201: APIKeyCreatedResponseSerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Create a new API key under a real post-lock RBAC/MFA/session guard."""
+        """Crée une nouvelle clé API sous un garde post-verrou RBAC/MFA/session réel."""
         serializer = APIKeyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -161,7 +161,7 @@ class CompanyAPIKeyListCreateView(_BaseTenantAPIKeyView):
 
 
 class CompanyAPIKeyRotateView(_BaseTenantAPIKeyView):
-    """Rotate an active company API key under a real post-lock RBAC/MFA/session guard."""
+    """Effectue la rotation d'une clé API active sous un garde post-verrou RBAC/MFA/session."""
 
     required_tenant_permission = "api_keys.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -171,7 +171,7 @@ class CompanyAPIKeyRotateView(_BaseTenantAPIKeyView):
         responses={201: APIKeyCreatedResponseSerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID, api_key_id: uuid.UUID) -> Response:
-        """Rotate the specified active API key and return the replacement raw_key once."""
+        """Effectue la rotation de la clé API active et retourne le nouveau raw_key une fois."""
         serializer = APIKeyRotateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -205,7 +205,7 @@ class CompanyAPIKeyRotateView(_BaseTenantAPIKeyView):
 
 
 class CompanyAPIKeyRevokeView(_BaseTenantAPIKeyView):
-    """Revoke an active company API key (Owner emergency revocation allowed in suspended)."""
+    """Révoque une clé API active (révocation d'urgence par Owner autorisée en suspended)."""
 
     required_tenant_permission = "api_keys.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -213,7 +213,7 @@ class CompanyAPIKeyRevokeView(_BaseTenantAPIKeyView):
 
     @extend_schema(responses={200: APIKeySummarySerializer})
     def post(self, request: Request, company_id: uuid.UUID, api_key_id: uuid.UUID) -> Response:
-        """Revoke the specified active API key under a real post-lock guard."""
+        """Révoque la clé API active spécifiée sous un garde post-verrou réel."""
         company = self._get_company(request)
         target_key = APIKey.objects.filter(pk=api_key_id, company=company).first()
         if target_key is None:
@@ -238,12 +238,12 @@ class CompanyAPIKeyRevokeView(_BaseTenantAPIKeyView):
 
 
 class BaseB2BAPIView(APIView):
-    """Base view for the disjoint machine-to-machine B2B API Key surface (§4, §8).
+    """Vue de base pour la surface API B2B machine-à-machine par clé API (§4, §8).
 
-    Reusable template for Phase 3 B2B endpoints:
-    - ApiKeyAuthentication only (zero SessionAuthentication, zero cookies, zero CSRF, zero MFA).
-    - Server-derived request.api_key and request.api_key.environment.
-    - Cache-Control: no-store on all responses.
+    Modèle réutilisable pour les endpoints B2B de la phase 3 :
+    - ApiKeyAuthentication uniquement (zéro session, cookie, CSRF ni MFA).
+    - request.api_key et request.api_key.environment dérivés côté serveur.
+    - Cache-Control: no-store sur toutes les réponses.
     """
 
     authentication_classes = [ApiKeyAuthentication]
@@ -256,7 +256,7 @@ class BaseB2BAPIView(APIView):
         *args: Any,
         **kwargs: Any,
     ) -> Response:
-        """Apply strict no-store headers on every B2B API response (including 401/403)."""
+        """Applique des en-têtes no-store stricts à chaque réponse API B2B (y compris 401/403)."""
         finalized = super().finalize_response(request, response, *args, **kwargs)
         finalized["Cache-Control"] = "no-store"
         finalized["Pragma"] = "no-cache"
@@ -264,13 +264,13 @@ class BaseB2BAPIView(APIView):
 
 
 class APIKeyMeView(BaseB2BAPIView):
-    """GET /api/v1/api-keys/me — inspect the authenticated B2B API key (scope api_key:whoami)."""
+    """GET /api/v1/api-keys/me — inspecte la clé API B2B authentifiée (scope api_key:whoami)."""
 
     permission_classes = [IsAPIKeyAuthenticated, HasAPIKeyScope("api_key:whoami")]
 
     @extend_schema(responses={200: APIKeyMeSerializer})
     def get(self, request: Request) -> Response:
-        """Return safe API key metadata and active scopes (never raw_key or key_hash)."""
+        """Retourne les métadonnées sûres et scopes actifs (jamais raw_key ni key_hash)."""
         api_key: APIKey = request.api_key  # type: ignore[attr-defined]
         active_scopes = sorted(
             api_key.scope_assignments.filter(scope__is_active=True).values_list(

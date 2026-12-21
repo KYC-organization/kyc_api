@@ -1,4 +1,4 @@
-"""DRF permissions for the disjoint B2B API key surface (§4, §5.1, §8)."""
+"""Permissions DRF pour la surface API B2B disjointe par clé API (§4, §5.1, §8)."""
 
 from typing import Any
 
@@ -10,16 +10,16 @@ from apps.api_keys.models import APIKey, APIKeyScopeAssignment
 
 
 class IsAPIKeyAuthenticated(BasePermission):
-    """Require authentication via ApiKeyAuthentication (strictly rejects session-only requests)."""
+    """Exige une authentification par ApiKeyAuthentication (rejette les sessions)."""
 
     def has_permission(self, request: Request, view: Any) -> bool:
-        """Allow only requests carrying a verified APIKey in request.auth and request.api_key."""
+        """Autorise uniquement les requêtes portant une APIKey vérifiée dans request.auth."""
         api_key = getattr(request, "api_key", None)
         return isinstance(request.auth, APIKey) and isinstance(api_key, APIKey)
 
 
 def _resolve_required_scope(view: Any, method: str) -> str:
-    """Resolve the required APIKeyScope code from view attributes."""
+    """Résout le code APIKeyScope requis à partir des attributs de la vue."""
     by_method = getattr(view, "api_key_scope_by_method", None)
     if isinstance(by_method, dict) and method in by_method:
         return str(by_method[method])
@@ -30,22 +30,22 @@ def _resolve_required_scope(view: Any, method: str) -> str:
 
 
 class HasAPIKeyScope(BasePermission):
-    """Require an active APIKeyScopeAssignment matching the endpoint's scope_code (§5.1).
+    """Exige une APIKeyScopeAssignment active correspondant au scope_code de l'endpoint (§5.1).
 
-    Supports both:
-    - parameterized usage in permission_classes: ``HasAPIKeyScope("api_key:whoami")``
-    - declarative usage on views declaring ``required_api_key_scope`` / ``api_key_scope_by_method``.
+    Prend en charge deux modes :
+    - usage paramétré dans permission_classes : ``HasAPIKeyScope("api_key:whoami")``
+    - usage déclaratif sur les vues avec ``required_api_key_scope`` / ``api_key_scope_by_method``.
     """
 
     def __init__(self, scope_code: str | None = None) -> None:
         self.scope_code = scope_code
 
     def __call__(self) -> "HasAPIKeyScope":
-        """Allow DRF's ``permission()`` instantiation when passed as ``HasAPIKeyScope('...')``."""
+        """Permet l'instanciation ``permission()`` de DRF via ``HasAPIKeyScope('...')``."""
         return self
 
     def has_permission(self, request: Request, view: Any) -> bool:
-        """Query PostgreSQL directly to verify the API key holds the active required scope."""
+        """Interroge PostgreSQL directement pour vérifier le scope actif de la clé API."""
         api_key = getattr(request, "api_key", None)
         if not isinstance(request.auth, APIKey) or not isinstance(api_key, APIKey):
             return False

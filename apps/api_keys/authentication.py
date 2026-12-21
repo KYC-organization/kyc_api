@@ -1,4 +1,4 @@
-"""DRF ApiKeyAuthentication for the disjoint B2B machine-to-machine API surface (§4, §8)."""
+"""Authentification DRF par clé API pour la surface B2B machine-à-machine (§4, §8)."""
 
 import hashlib
 import hmac
@@ -27,10 +27,10 @@ from apps.companies.models import Company, CompanyStatus
 
 logger = logging.getLogger(__name__)
 
-# Format produced by generate_api_key_material: sk_(test|live)_<12 urlsafe chars>_<>=32 urlsafe>
+# Format produit par generate_api_key_material : sk_(test|live)_<12 car. urlsafe>_<>=32 urlsafe>
 _API_KEY_SCHEME_PREFIX = "Api-Key "
 _API_KEY_FORMAT_RE = re.compile(r"^sk_(test|live)_[A-Za-z0-9_-]{12}_[A-Za-z0-9_-]{32,}$")
-# "sk_test_" / "sk_live_" (8 chars) + 12-char prefix_id = 20 chars fixed length.
+# "sk_test_" / "sk_live_" (8 car.) + prefix_id de 12 car. = longueur fixe de 20 caractères.
 _API_KEY_PREFIX_LENGTH = 20
 
 _DUMMY_HMAC_KEY = b"sikaid-dummy-constant-time-api-key-pepper"
@@ -46,7 +46,7 @@ _UNIFORM_INVALID_KEY_PAYLOAD = {
 
 @dataclass(frozen=True)
 class APIKeyPrincipal:
-    """Non-User machine principal attached to request.user for B2B API key requests (§4)."""
+    """Principal machine non-User attaché à request.user pour les requêtes par clé API (§4)."""
 
     api_key: APIKey
     is_authenticated: bool = True
@@ -61,17 +61,17 @@ class APIKeyPrincipal:
 
     @property
     def company(self) -> Company:
-        """Return the server-derived Company owning this API key."""
+        """Retourne la Company propriétaire de cette clé API (dérivée côté serveur)."""
         return self.api_key.company
 
     @property
     def environment(self) -> str:
-        """Return the server-derived execution environment of this API key."""
+        """Retourne l'environnement d'exécution de cette clé API (dérivé côté serveur)."""
         return self.api_key.environment
 
 
 def _run_dummy_hmac(candidate: str) -> None:
-    """Perform constant-work HMAC-SHA256 + compare_digest to avoid short-branch timing leaks."""
+    """Exécute un HMAC-SHA256 + compare_digest à coût constant contre les fuites temporelles."""
     try:
         pepper_version = get_active_pepper_version()
         digest = compute_api_key_hash(candidate, pepper_version=pepper_version)
@@ -85,7 +85,7 @@ def _run_dummy_hmac(candidate: str) -> None:
 
 
 def _extract_client_ip(request: Request) -> str | None:
-    """Extract and validate REMOTE_ADDR for safe storage in GenericIPAddressField."""
+    """Extrait et valide REMOTE_ADDR pour un stockage sûr dans GenericIPAddressField."""
     raw_ip = request.META.get("REMOTE_ADDR")
     if not isinstance(raw_ip, str) or not raw_ip.strip():
         return None
@@ -98,7 +98,7 @@ def _extract_client_ip(request: Request) -> str | None:
 
 
 def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
-    """Extract safe request metadata without ever reading Authorization or cookies."""
+    """Extrait les métadonnées sûres de la requête sans jamais lire Authorization ni cookies."""
     return {
         "ip_address": _extract_client_ip(request),
         "user_agent": request.META.get("HTTP_USER_AGENT", ""),
@@ -107,7 +107,7 @@ def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
 
 
 def _parse_api_key_header(auth_header: str) -> tuple[str, str, str] | None:
-    """Strictly parse 'Api-Key <raw_key>' into (raw_key, prefix, prefix_environment)."""
+    """Parse strictement 'Api-Key <raw_key>' en (raw_key, prefix, prefix_environment)."""
     if not auth_header.startswith(_API_KEY_SCHEME_PREFIX):
         return None
     raw_key = auth_header[len(_API_KEY_SCHEME_PREFIX) :]
@@ -128,7 +128,7 @@ def _record_auth_failure(
     reason: str,
     api_key: APIKey | None = None,
 ) -> None:
-    """Append an AuditLog entry for failed B2B API key authentication without secrets."""
+    """Ajoute une entrée AuditLog pour un échec d'authentification clé API sans secrets."""
     actor_type = AuditActorType.API_KEY if api_key is not None else AuditActorType.SYSTEM
     record_audit_event(
         action=AuditAction.API_KEY_AUTH_FAILED,
@@ -149,7 +149,7 @@ def _assert_company_and_environment_allowed(
     api_key: APIKey,
     prefix_env: str,
 ) -> None:
-    """Enforce §4/§7.2/§8 Company.status and environment rules on a cryptographically valid key."""
+    """Applique les règles §4/§7.2/§8 de statut et d'environnement sur une clé valide."""
     company = api_key.company
     if company.status == CompanyStatus.SUSPENDED:
         _record_auth_failure(request, reason="company_suspended", api_key=api_key)
@@ -196,7 +196,7 @@ def _touch_last_used_non_blocking(
     now: datetime,
     client_ip: str | None,
 ) -> None:
-    """Update last_used_at/last_used_ip at most once per minute without row-level locking."""
+    """Met à jour last_used_at/last_used_ip au plus une fois par minute sans verrouillage."""
     cutoff = now - LAST_USED_THROTTLE_INTERVAL
     if api_key.last_used_at is not None and api_key.last_used_at > cutoff:
         return
@@ -209,14 +209,14 @@ def _touch_last_used_non_blocking(
 
 
 class ApiKeyAuthentication(BaseAuthentication):
-    """Authenticate B2B API requests strictly via 'Authorization: Api-Key <secret>' (§4, §8)."""
+    """Authentifie les requêtes B2B uniquement via 'Authorization: Api-Key <secret>' (§4, §8)."""
 
     def authenticate_header(self, request: Request) -> str:
-        """Return the WWW-Authenticate challenge so missing/invalid credentials return 401."""
+        """Retourne le défi WWW-Authenticate afin de renvoyer 401 si identifiants absents."""
         return 'Api-Key realm="api"'
 
     def authenticate(self, request: Request) -> tuple[APIKeyPrincipal, APIKey] | None:
-        """Validate the Api-Key header, constant-time HMAC, lifecycle, and company status."""
+        """Valide l'en-tête Api-Key, le HMAC temps constant, le cycle de vie et l'entreprise."""
         auth_header = request.META.get("HTTP_AUTHORIZATION")
         if not isinstance(auth_header, str) or not auth_header:
             return None
@@ -245,7 +245,7 @@ class ApiKeyAuthentication(BaseAuthentication):
         except APIKeyPepperConfigurationError:
             _run_dummy_hmac(raw_key)
             logger.warning(
-                "API key auth rejected due to unconfigured pepper_version=%s key_id=%s.",
+                "Authentification clé API rejetée : pepper_version=%s non configuré (key_id=%s).",
                 api_key.pepper_version,
                 api_key.id,
             )

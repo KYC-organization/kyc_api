@@ -1,4 +1,4 @@
-"""Service layer for B2B API keys (crypto, seeding, and lifecycle management)."""
+"""Couche service pour les clés API B2B (cryptographie, initialisation et cycle de vie)."""
 
 from apps.api_keys.services.crypto import (
     GeneratedAPIKey,

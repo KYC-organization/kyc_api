@@ -1,4 +1,4 @@
-"""Idempotent seeding of canonical B2B APIKeyScope reference data."""
+"""Initialisation idempotente des données de référence canoniques APIKeyScope B2B."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -9,7 +9,7 @@ from django.db import DEFAULT_DB_ALIAS
 
 @dataclass(frozen=True)
 class APIKeyScopeSpec:
-    """Declarative specification for a canonical APIKeyScope."""
+    """Spécification déclarative d'un APIKeyScope canonique."""
 
     code: str
     description: str
@@ -39,7 +39,7 @@ def seed_api_key_scopes(
     apps_registry: Any = None,
     using: str = DEFAULT_DB_ALIAS,
 ) -> None:
-    """Idempotently upsert the 4 canonical Phase 2 APIKeyScope records."""
+    """Insère ou met à jour de façon idempotente les 4 APIKeyScope canoniques de phase 2."""
     registry = apps_registry or django_apps
     scope_model = registry.get_model("api_keys", "APIKeyScope")
 

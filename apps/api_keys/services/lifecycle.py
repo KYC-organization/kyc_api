@@ -1,4 +1,4 @@
-"""Transactional lifecycle services for B2B API keys (create, rotate, revoke, batch expire)."""
+"""Services transactionnels de cycle de vie des clés API B2B (création, rotation, révocation)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -48,7 +48,7 @@ MAX_TTL_DAYS_BY_ENVIRONMENT: dict[str, int] = {
 
 @dataclass(frozen=True)
 class AuditRequestContext:
-    """Optional HTTP request metadata forwarded to AuditLog without coupling to DRF."""
+    """Métadonnées optionnelles de requête HTTP transmises à AuditLog sans couplage DRF."""
 
     ip_address: str | None = None
     user_agent: str = ""
@@ -57,7 +57,7 @@ class AuditRequestContext:
 
 @dataclass(frozen=True)
 class APIKeyCreationResult:
-    """Result returned once upon API key creation; raw_key is redacted in repr."""
+    """Résultat retourné une fois à la création de clé API ; raw_key est masqué dans repr."""
 
     api_key: APIKey
     raw_key: str
@@ -68,7 +68,7 @@ class APIKeyCreationResult:
 
 @dataclass(frozen=True)
 class APIKeyRotationResult:
-    """Result returned once upon API key rotation; raw_key is redacted in repr."""
+    """Résultat retourné une fois à la rotation de clé API ; raw_key est masqué dans repr."""
 
     new_key: APIKey
     old_key: APIKey
@@ -82,12 +82,12 @@ class APIKeyRotationResult:
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for integers excluding booleans."""
+    """Retourne True uniquement pour les entiers, à l'exclusion des booléens."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _get_max_ttl_days(environment: str) -> int:
-    """Return the maximum lifetime in days allowed for the given API key environment."""
+    """Retourne la durée de vie maximale en jours autorisée pour l'environnement donné."""
     max_ttl = MAX_TTL_DAYS_BY_ENVIRONMENT.get(environment)
     if max_ttl is None:
         raise InvalidAPIKeyParametersError(f"Unsupported API key environment: {environment!r}.")
@@ -95,7 +95,7 @@ def _get_max_ttl_days(environment: str) -> int:
 
 
 def _validate_company_allows_create_or_rotate(company: Company, environment: str) -> None:
-    """Enforce §7.2/§8 company status rules for API key creation and rotation."""
+    """Applique les règles §7.2/§8 de statut d'entreprise pour création et rotation."""
     if company.status == CompanyStatus.PENDING_VALIDATION:
         raise APIKeyOperationForbiddenError(
             "API keys cannot be created or rotated while company validation is pending.",
@@ -123,7 +123,7 @@ def _validate_company_allows_create_or_rotate(company: Company, environment: str
 
 
 def _validate_company_allows_revoke(company: Company, actor: User) -> None:
-    """Enforce §7.2/§8 company status rules for API key revocation (including suspended Owner)."""
+    """Applique les règles §7.2/§8 de statut pour la révocation (y compris Owner suspendu)."""
     if company.status == CompanyStatus.PENDING_VALIDATION:
         raise APIKeyOperationForbiddenError(
             "API keys cannot be revoked while company validation is pending.",
@@ -154,7 +154,7 @@ def _validate_company_allows_revoke(company: Company, actor: User) -> None:
 
 
 def _validate_ttl_days(ttl_days: int, *, max_ttl_days: int) -> int:
-    """Validate an integer TTL against environment bounds."""
+    """Valide une durée de vie entière par rapport aux bornes de l'environnement."""
     if not _is_strict_int(ttl_days) or ttl_days < 1 or ttl_days > max_ttl_days:
         raise InvalidAPIKeyParametersError(
             f"ttl_days must be an integer between 1 and {max_ttl_days}."
@@ -168,7 +168,7 @@ def _validate_expires_at(
     now: datetime,
     max_ttl_days: int,
 ) -> datetime:
-    """Validate an explicit timezone-aware expiration timestamp against environment bounds."""
+    """Valide un horodatage d'expiration avec fuseau horaire selon les bornes d'environnement."""
     if not isinstance(expires_at, datetime) or timezone.is_naive(expires_at):
         raise InvalidAPIKeyParametersError("expires_at must be a timezone-aware datetime.")
     max_expires_at = now + timedelta(days=max_ttl_days)
@@ -186,7 +186,7 @@ def _resolve_creation_expiration(
     ttl_days: int | None,
     expires_at: datetime | None,
 ) -> tuple[int, datetime]:
-    """Resolve (default_ttl_days, expires_at) for a newly created API key."""
+    """Résout (default_ttl_days, expires_at) pour une nouvelle clé API."""
     if ttl_days is not None and expires_at is not None:
         raise ConflictingExpirationParametersError(
             "Specify either ttl_days or expires_at, not both."
@@ -208,7 +208,7 @@ def _resolve_rotation_expiration(
     new_ttl_days: int | None,
     new_expires_at: datetime | None,
 ) -> tuple[int, datetime]:
-    """Resolve (default_ttl_days, expires_at) for a rotated API key per §8 matrix."""
+    """Résout (default_ttl_days, expires_at) pour une rotation de clé API selon la matrice §8."""
     if new_ttl_days is not None and new_expires_at is not None:
         raise ConflictingExpirationParametersError(
             "Specify either new_ttl_days or new_expires_at, not both."
@@ -224,7 +224,7 @@ def _resolve_rotation_expiration(
 
 
 def _validate_grace_period_hours(grace_period_hours: int) -> int:
-    """Validate grace_period_hours in [0, 168]."""
+    """Valide grace_period_hours dans l'intervalle [0, 168]."""
     if (
         not _is_strict_int(grace_period_hours)
         or grace_period_hours < 0
@@ -237,7 +237,7 @@ def _validate_grace_period_hours(grace_period_hours: int) -> int:
 
 
 def _resolve_active_scopes(scope_codes: Sequence[str]) -> list[APIKeyScope]:
-    """Fetch and validate non-empty active APIKeyScope records by code."""
+    """Récupère et valide une liste non vide de scopes APIKeyScope actifs par code."""
     normalized_codes = sorted({code.strip() for code in scope_codes if isinstance(code, str)})
     if not normalized_codes:
         raise InvalidAPIKeyParametersError("At least one active API key scope is required.")
@@ -255,7 +255,7 @@ def _resolve_active_scopes(scope_codes: Sequence[str]) -> list[APIKeyScope]:
 
 
 def _is_prefix_collision_error(exc: IntegrityError) -> bool:
-    """Return True if an IntegrityError originated from uq_api_key_prefix."""
+    """Retourne True si une IntegrityError provient de la contrainte uq_api_key_prefix."""
     cause = getattr(exc, "__cause__", None)
     diag = getattr(cause, "diag", None)
     if diag is not None and getattr(diag, "constraint_name", None) == "uq_api_key_prefix":
@@ -274,7 +274,7 @@ def _create_persisted_api_key_with_retry(
     created_at: datetime,
     rotated_from: APIKey | None = None,
 ) -> tuple[APIKey, str]:
-    """Persist a newly generated APIKey with bounded savepoint retries on prefix collision."""
+    """Persiste une nouvelle APIKey avec tentatives bornées par savepoint si collision préfixe."""
     pepper_version = get_active_pepper_version()
     for _ in range(MAX_PREFIX_GENERATION_ATTEMPTS):
         material = generate_api_key_material(environment)
@@ -310,7 +310,7 @@ def _lock_company_and_actor(
     actor: User,
     post_lock_guard: PostLockGuard | None,
 ) -> tuple[Company, User]:
-    """Acquire canonical §3.7 locks (Company -> User) and invoke the optional guard."""
+    """Acquiert les verrous canoniques §3.7 (Company -> User) et appelle le garde optionnel."""
     locked_company = Company.objects.select_for_update().get(pk=company.pk)
     locked_user = User.objects.select_for_update().get(pk=actor.pk)
     if post_lock_guard is not None:
@@ -319,7 +319,7 @@ def _lock_company_and_actor(
 
 
 def _lock_company_api_key(company: Company, api_key: APIKey) -> APIKey:
-    """Lock an APIKey scoped strictly to the locked Company."""
+    """Verrouille une APIKey strictement rattachée à la Company verrouillée."""
     try:
         return APIKey.objects.select_for_update().get(pk=api_key.pk, company=company)
     except APIKey.DoesNotExist as exc:
@@ -327,7 +327,7 @@ def _lock_company_api_key(company: Company, api_key: APIKey) -> APIKey:
 
 
 def _ensure_api_key_currently_active(api_key: APIKey, *, now: datetime) -> None:
-    """Ensure an API key is active and not yet expired at the given instant."""
+    """Vérifie qu'une clé API est active et non expirée à l'instant donné."""
     if api_key.status != APIKeyStatus.ACTIVE or api_key.expires_at <= now:
         raise APIKeyAlreadyInactiveError("API key is already revoked or expired.")
 
@@ -345,9 +345,9 @@ def create_api_key(
     post_lock_guard: PostLockGuard | None = None,
     audit_context: AuditRequestContext | None = None,
 ) -> APIKeyCreationResult:
-    """Create a new B2B API key atomically following §3.7 lock order and §8 rules.
+    """Crée une nouvelle clé API B2B de façon atomique selon l'ordre §3.7 et les règles §8.
 
-    The returned ``raw_key`` is shown once and is never stored or logged.
+    Le ``raw_key`` retourné n'est affiché qu'une seule fois et n'est jamais stocké ni loggé.
     """
     clean_name = name.strip()
     if not clean_name:
@@ -410,7 +410,7 @@ def _copy_scope_assignments(
     old_key: APIKey,
     new_key: APIKey,
 ) -> list[str]:
-    """Lock and copy all APIKeyScopeAssignment rows from old_key to new_key."""
+    """Verrouille et copie toutes les lignes APIKeyScopeAssignment de old_key vers new_key."""
     existing_assignments = list(
         APIKeyScopeAssignment.objects.select_for_update()
         .select_related("scope")
@@ -433,7 +433,7 @@ def _apply_grace_period_to_old_key(
     now: datetime,
     grace_period_hours: int,
 ) -> None:
-    """Apply grace_period_hours to old_key (0 = immediate revoke without changing expires_at)."""
+    """Applique grace_period_hours à old_key (0 = révocation immédiate, expires_at inchangé)."""
     if grace_period_hours == 0:
         old_key.status = APIKeyStatus.REVOKED
         old_key.revoked_at = now
@@ -458,7 +458,7 @@ def rotate_api_key(
     post_lock_guard: PostLockGuard | None = None,
     audit_context: AuditRequestContext | None = None,
 ) -> APIKeyRotationResult:
-    """Rotate an active API key atomically, copying scopes and applying grace period rules."""
+    """Effectue la rotation atomique d'une clé active, copie les scopes et applique la grâce."""
     valid_grace_hours = _validate_grace_period_hours(grace_period_hours)
     if new_ttl_days is not None and new_expires_at is not None:
         raise ConflictingExpirationParametersError(
@@ -534,7 +534,7 @@ def revoke_api_key(
     post_lock_guard: PostLockGuard | None = None,
     audit_context: AuditRequestContext | None = None,
 ) -> APIKey:
-    """Revoke an active API key (including emergency Owner-only revocation in suspended)."""
+    """Révoque une clé API active (y compris révocation d'urgence par Owner en suspended)."""
     effective_now = now or timezone.now()
     ctx = audit_context or AuditRequestContext()
 
@@ -578,7 +578,7 @@ def expire_due_api_keys(
     now: datetime | None = None,
     batch_size: int = 500,
 ) -> int:
-    """Mark due active API keys as expired using SELECT ... FOR UPDATE SKIP LOCKED."""
+    """Marque comme expirées les clés API actives échues via SELECT ... FOR UPDATE SKIP LOCKED."""
     if not _is_strict_int(batch_size) or batch_size < 1:
         raise InvalidAPIKeyParametersError("batch_size must be a positive integer.")
 
@@ -613,7 +613,7 @@ def revoke_all_company_api_keys_in_tx(
     actor: User,
     now: datetime,
 ) -> int:
-    """Lock (id ASC) and revoke all active API keys of a company inside an active transaction."""
+    """Verrouille (id ASC) et révoque toutes les clés API actives de la société en transaction."""
     active_keys = list(
         APIKey.objects.select_for_update()
         .filter(company=company, status=APIKeyStatus.ACTIVE)

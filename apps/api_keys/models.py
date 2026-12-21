@@ -1,4 +1,4 @@
-"""B2B API key, scope catalog, and scope assignment models."""
+"""Modèles des clés API B2B, du catalogue de scopes et de leurs affectations."""
 
 import uuid
 from datetime import timedelta
@@ -13,14 +13,14 @@ LIVE_MAX_TTL_DAYS = 365
 
 
 class APIKeyEnvironment(models.TextChoices):
-    """Execution environments for B2B API keys."""
+    """Environnements d'exécution des clés API B2B."""
 
     SANDBOX = "sandbox", "Sandbox"
     LIVE = "live", "Live"
 
 
 class APIKeyStatus(models.TextChoices):
-    """Lifecycle states of a B2B API key."""
+    """États du cycle de vie d'une clé API B2B."""
 
     ACTIVE = "active", "Active"
     REVOKED = "revoked", "Revoked"
@@ -28,7 +28,7 @@ class APIKeyStatus(models.TextChoices):
 
 
 class APIKey(models.Model):
-    """Hashed B2B API key bound to a single Company and execution environment."""
+    """Clé API B2B hachée liée à une seule Company et à un environnement d'exécution."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
@@ -161,7 +161,7 @@ class APIKey(models.Model):
 
 
 class APIKeyScope(models.Model):
-    """Canonical B2B API scope independent from dashboard PlatformPermissions."""
+    """Scope API B2B canonique indépendant des PlatformPermissions du tableau de bord."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=128, unique=True)
@@ -173,7 +173,7 @@ class APIKeyScope(models.Model):
 
 
 class APIKeyScopeAssignment(models.Model):
-    """Association granting an APIKeyScope to an APIKey."""
+    """Association accordant un APIKeyScope à une APIKey."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     api_key = models.ForeignKey(
