@@ -104,8 +104,10 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     cache.clear()
     mail.outbox.clear()
     client = APIClient()
-    email = f"founder-{uuid.uuid4().hex[:8]}@sikaid.tg"
-    strong_password = "SikaID!Founder2026#Strong"
+    # Valeurs fixes sans ressemblance entre l'email/nom et le mot de passe pour rester
+    # déterministe face à UserAttributeSimilarityValidator (un hex aléatoire dépassait 0.7).
+    email = "founder-register-01@sikaid.tg"
+    strong_password = "V3ry!C0mpl3x#9847_Pass"
 
     # Un mot de passe faible est rejeté avec 400 INVALID_PASSWORD.
     weak_resp = client.post(
@@ -188,7 +190,7 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
 
     # Un jeton de vérification expiré est rejeté en 400.
     expired_user = User.objects.create_user(
-        email=f"expired-{uuid.uuid4().hex[:8]}@sikaid.tg",
+        email="expired-register-01@sikaid.tg",
         password=strong_password,
         is_email_verified=False,
     )
