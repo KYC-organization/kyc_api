@@ -1,6 +1,6 @@
--- Applied to template1 ONLY when SIKAID_PROVISION_TEST_ROLE=true (dev/CI).
--- Ensures ephemeral test databases created by sikaid_test (e.g. test_sikaid)
--- inherit least-privilege public schema grants and default table privileges for sikaid_app.
+-- Appliqué à template1 UNIQUEMENT lorsque SIKAID_PROVISION_TEST_ROLE=true (dev/CI).
+-- Garantit que les bases de test éphémères créées par sikaid_test (ex. test_sikaid)
+-- héritent des droits minimaux sur le schéma public et par défaut pour sikaid_app.
 
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO sikaid_app;

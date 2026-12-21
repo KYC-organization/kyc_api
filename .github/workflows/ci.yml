@@ -46,7 +46,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    # Dummy CI-only values; never use real credentials or production secrets here.
+    # Valeurs factices réservées à la CI ; ne jamais utiliser de vrais secrets ici.
     env:
       DJANGO_SETTINGS_MODULE: config.settings.test
       DJANGO_SECRET_KEY: ci-only-dummy-django-secret-key-not-for-production-0123456789
