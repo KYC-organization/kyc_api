@@ -1,1 +1,1 @@
-"""Management commands for SikaID internal super admin bootstrap and break-glass recovery."""
+"""Commandes d'administration pour le bootstrap et la récupération break-glass interne."""

@@ -1,4 +1,4 @@
-"""Celery tasks for company emails (scheduled strictly via transaction.on_commit)."""
+"""Tâches Celery d'envoi d'emails entreprise (planifiées via transaction.on_commit)."""
 
 import logging
 
@@ -22,7 +22,7 @@ def _resolve_company_notification_recipients(
     *,
     extra_email: str = "",
 ) -> list[str]:
-    """Collect deduplicated active Owner emails (plus optional application contact email)."""
+    """Collecte les emails dédupliqués des Owners actifs (et l'email de contact éventuel)."""
     owner_emails = list(
         Membership.objects.filter(
             company=company,
@@ -39,7 +39,7 @@ def _resolve_company_notification_recipients(
 
 @shared_task(name="apps.companies.tasks.send_company_invitation_email")
 def send_company_invitation_email(invitation_id: str, raw_token: str) -> bool:
-    """Send a company team invitation email without ever logging the raw token or email."""
+    """Envoie un email d'invitation d'équipe sans jamais logger le jeton brut ni l'email."""
     invitation = (
         Invitation.objects.select_related("company", "role")
         .filter(pk=invitation_id)
@@ -61,7 +61,7 @@ def send_company_invitation_email(invitation_id: str, raw_token: str) -> bool:
         fail_silently=False,
     )
     logger.info(
-        "Dispatched company invitation email for invitation_id=%s company_id=%s.",
+        "Email d'invitation entreprise envoyé pour invitation_id=%s company_id=%s.",
         invitation.id,
         invitation.company_id,
     )
@@ -70,7 +70,7 @@ def send_company_invitation_email(invitation_id: str, raw_token: str) -> bool:
 
 @shared_task(name="apps.companies.tasks.send_company_application_decision_email")
 def send_company_application_decision_email(application_id: str, decision: str) -> bool:
-    """Send onboarding or production application approval/rejection notification email."""
+    """Envoie l'email de notification d'approbation ou de refus d'un dossier."""
     application = (
         CompanyApplication.objects.select_related("company")
         .filter(pk=application_id)
@@ -112,7 +112,7 @@ def send_company_application_decision_email(application_id: str, decision: str) 
         fail_silently=False,
     )
     logger.info(
-        "Dispatched application decision email decision=%s application_id=%s company_id=%s.",
+        "Email de décision de dossier envoyé decision=%s application_id=%s company_id=%s.",
         decision,
         application.id,
         application.company_id,
@@ -126,7 +126,7 @@ def send_company_status_changed_email(
     new_status: str,
     reason: str = "",
 ) -> bool:
-    """Send notification when an internal operator suspends or reactivates a company."""
+    """Envoie une notification lorsqu'un opérateur interne suspend ou réactive une entreprise."""
     company = Company.objects.filter(pk=company_id).first()
     if company is None:
         return False
@@ -150,7 +150,7 @@ def send_company_status_changed_email(
         fail_silently=False,
     )
     logger.info(
-        "Dispatched company status change email company_id=%s new_status=%s.",
+        "Email de changement de statut entreprise envoyé company_id=%s new_status=%s.",
         company.id,
         new_status,
     )

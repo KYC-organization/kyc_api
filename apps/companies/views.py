@@ -1,4 +1,4 @@
-"""HTTP endpoints for onboarding, invitations, team, roles, ownership transfer, and closure."""
+"""Endpoints HTTP pour onboarding, invitations, équipe, rôles, transfert et fermeture."""
 
 import uuid
 from typing import Any
@@ -64,14 +64,14 @@ from apps.users.services.preauth import attach_preauth_cookie
 
 
 def _apply_no_store_headers(response: Response) -> Response:
-    """Apply strict no-store headers on onboarding and tenant management responses."""
+    """Applique des en-têtes stricts no-store sur les réponses d'onboarding et de gestion tenant."""
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
     return response
 
 
 def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
-    """Extract safe request metadata for AuditLog entries."""
+    """Extrait les métadonnées sûres de la requête pour les entrées AuditLog."""
     return {
         "ip_address": request.META.get("REMOTE_ADDR"),
         "user_agent": request.META.get("HTTP_USER_AGENT", ""),
@@ -80,14 +80,14 @@ def _get_audit_request_meta(request: Request) -> dict[str, str | None]:
 
 
 def _get_session_auth_context(request: Request) -> tuple[str | None, object]:
-    """Extract (session_hash, session_mfa_verified_at) from the underlying Django session."""
+    """Extrait (session_hash, session_mfa_verified_at) de la session Django sous-jacente."""
     raw_session = request._request.session
     raw_hash = raw_session.get(HASH_SESSION_KEY)
     return (raw_hash if isinstance(raw_hash, str) else None), raw_session.get("mfa_verified_at")
 
 
 def _logout_and_clear_session_cookie(request: Request, response: Response) -> None:
-    """Flush the Django session and instruct the browser to drop the session cookie."""
+    """Vide la session Django et demande au navigateur de supprimer le cookie de session."""
     logout(request._request)
     response.delete_cookie(
         settings.SESSION_COOKIE_NAME,
@@ -98,7 +98,7 @@ def _logout_and_clear_session_cookie(request: Request, response: Response) -> No
 
 
 def _serialize_invitation(invitation: Invitation) -> dict[str, Any]:
-    """Serialize safe invitation metadata (never exposes token_hash)."""
+    """Sérialise les métadonnées sûres d'une invitation (n'expose jamais token_hash)."""
     return {
         "id": str(invitation.id),
         "company_id": str(invitation.company_id),
@@ -113,7 +113,7 @@ def _serialize_invitation(invitation: Invitation) -> dict[str, Any]:
 
 
 def _serialize_membership(membership: Membership) -> dict[str, Any]:
-    """Serialize tenant membership metadata."""
+    """Sérialise les métadonnées d'une adhésion tenant."""
     return {
         "id": str(membership.id),
         "user_id": str(membership.user_id),
@@ -127,7 +127,7 @@ def _serialize_membership(membership: Membership) -> dict[str, Any]:
 
 
 def _serialize_role(role: Role) -> dict[str, Any]:
-    """Serialize tenant role metadata with sorted active permission codes."""
+    """Sérialise les métadonnées d'un rôle tenant avec les codes de permissions triés."""
     return {
         "id": str(role.id),
         "company_id": str(role.company_id),
@@ -141,29 +141,29 @@ def _serialize_role(role: Role) -> dict[str, Any]:
 
 
 class _BaseCompanyErrorView(APIView):
-    """Base APIView translating CompanyError domain exceptions to no-store JSON responses."""
+    """APIView de base traduisant les exceptions CompanyError en réponses JSON no-store."""
 
     authentication_classes = [SessionAuthentication]
 
     def handle_exception(self, exc: Exception) -> Response:
-        """Translate CompanyError domain exceptions into structured JSON responses."""
+        """Traduit les exceptions métier CompanyError en réponses JSON structurées."""
         if isinstance(exc, CompanyError):
             return _apply_no_store_headers(Response(exc.to_payload(), status=exc.status_code))
         return super().handle_exception(exc)
 
 
 class _BaseTenantView(_BaseCompanyErrorView):
-    """Base APIView enforcing Session + RequireMFAIfMandatory + HasTenantPermission."""
+    """APIView de base appliquant Session + RequireMFAIfMandatory + HasTenantPermission."""
 
     permission_classes = [IsAuthenticated, RequireMFAIfMandatory, HasTenantPermission]
 
     def _get_company(self, request: Request) -> Company:
-        """Return the Company authorized by HasTenantPermission."""
+        """Retourne l'entreprise autorisée par HasTenantPermission."""
         return request.tenant_company  # type: ignore[attr-defined, no-any-return]
 
 
 class OnboardingApplicationCreateView(_BaseCompanyErrorView):
-    """Submit a company onboarding application and trigger mandatory MFA if needed (§7.1)."""
+    """Soumet un dossier d'onboarding et déclenche le MFA obligatoire si nécessaire (§7.1)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -172,7 +172,7 @@ class OnboardingApplicationCreateView(_BaseCompanyErrorView):
         responses={201: OnboardingApplicationResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Create Company, 4 system roles, Owner Membership, Application, and handle MFA."""
+        """Crée Company, les 4 rôles système, l'adhésion Owner, le dossier et gère le MFA."""
         serializer = OnboardingApplicationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -209,14 +209,14 @@ class OnboardingApplicationCreateView(_BaseCompanyErrorView):
 
 
 class CompanyProfileView(_BaseTenantView):
-    """Retrieve the current company profile (Owner allowed in pending_validation)."""
+    """Récupère le profil de l'entreprise courante (Owner autorisé en pending_validation)."""
 
     required_tenant_permission = "company.read"
     allowed_company_statuses = OWNER_PROFILE_READ_STATUSES
 
     @extend_schema(responses={200: CompanyProfileSerializer})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Return read-only metadata for the authorized tenant company."""
+        """Retourne les métadonnées en lecture seule de l'entreprise tenant autorisée."""
         company = self._get_company(request)
         return _apply_no_store_headers(
             Response(
@@ -235,7 +235,7 @@ class CompanyProfileView(_BaseTenantView):
 
 
 class CompanyInvitationListCreateView(_BaseTenantView):
-    """List company invitations (members.read) or create one (members.manage, sandbox/active)."""
+    """Liste les invitations (members.read) ou en crée une (members.manage, sandbox/active)."""
 
     tenant_permission_by_method = {"GET": "members.read", "POST": "members.manage"}
     allowed_company_statuses_by_method = {
@@ -245,7 +245,7 @@ class CompanyInvitationListCreateView(_BaseTenantView):
 
     @extend_schema(responses={200: InvitationSummarySerializer(many=True)})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """List invitations for the authorized company."""
+        """Liste les invitations de l'entreprise autorisée."""
         company = self._get_company(request)
         invitations = (
             Invitation.objects.filter(company=company)
@@ -261,7 +261,7 @@ class CompanyInvitationListCreateView(_BaseTenantView):
         responses={201: InvitationSummarySerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Create a SHA-256 invitation and schedule its email via Celery on_commit."""
+        """Crée une invitation SHA-256 et planifie l'envoi d'email via Celery on_commit."""
         serializer = InvitationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -281,7 +281,7 @@ class CompanyInvitationListCreateView(_BaseTenantView):
 
 
 class CompanyInvitationRevokeView(_BaseTenantView):
-    """Revoke a pending company invitation (members.manage, sandbox/active)."""
+    """Révoque une invitation en attente (members.manage, sandbox/active)."""
 
     required_tenant_permission = "members.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -293,7 +293,7 @@ class CompanyInvitationRevokeView(_BaseTenantView):
         company_id: uuid.UUID,
         invitation_id: uuid.UUID,
     ) -> Response:
-        """Revoke the targeted pending invitation."""
+        """Révoque l'invitation en attente ciblée."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
         invitation = revoke_invitation(
             company_id=company_id,
@@ -309,7 +309,7 @@ class CompanyInvitationRevokeView(_BaseTenantView):
 
 
 class InvitationAcceptView(_BaseCompanyErrorView):
-    """Accept a company invitation by raw token, reactivating any removed Membership (§5.2)."""
+    """Accepte une invitation par jeton brut et réactive une adhésion retirée (§5.2)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -318,7 +318,7 @@ class InvitationAcceptView(_BaseCompanyErrorView):
         responses={200: InvitationAcceptResponseSerializer},
     )
     def post(self, request: Request) -> Response:
-        """Validate the SHA-256 invitation token and join or reactivate the company membership."""
+        """Valide le jeton SHA-256 et crée ou réactive l'adhésion à l'entreprise."""
         serializer = InvitationAcceptSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -348,14 +348,14 @@ class InvitationAcceptView(_BaseCompanyErrorView):
 
 
 class CompanyMemberListView(_BaseTenantView):
-    """List company members (members.read)."""
+    """Liste les membres de l'entreprise (members.read)."""
 
     required_tenant_permission = "members.read"
     allowed_company_statuses = READ_COMPANY_STATUSES
 
     @extend_schema(responses={200: MemberSummarySerializer(many=True)})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """List all memberships for the authorized company."""
+        """Liste toutes les adhésions de l'entreprise autorisée."""
         company = self._get_company(request)
         memberships = (
             Membership.objects.filter(company=company)
@@ -368,7 +368,7 @@ class CompanyMemberListView(_BaseTenantView):
 
 
 class CompanyMemberRoleUpdateView(_BaseTenantView):
-    """Change a member's tenant role with non-escalation, last-Owner, and MFA rules (§5.2)."""
+    """Modifie le rôle d'un membre (non-escalade, dernier Owner et règles MFA, §5.2)."""
 
     required_tenant_permission = "members.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -383,7 +383,7 @@ class CompanyMemberRoleUpdateView(_BaseTenantView):
         company_id: uuid.UUID,
         membership_id: uuid.UUID,
     ) -> Response:
-        """Update the targeted member's tenant role."""
+        """Met à jour le rôle tenant du membre ciblé."""
         serializer = MemberRoleUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -403,7 +403,7 @@ class CompanyMemberRoleUpdateView(_BaseTenantView):
 
 
 class CompanyMemberRemoveView(_BaseTenantView):
-    """Remove a company member while protecting the last active Owner (§5.2, §5.5)."""
+    """Retire un membre de l'entreprise en protégeant le dernier Owner actif (§5.2, §5.5)."""
 
     required_tenant_permission = "members.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -418,7 +418,7 @@ class CompanyMemberRemoveView(_BaseTenantView):
         company_id: uuid.UUID,
         membership_id: uuid.UUID,
     ) -> Response:
-        """Transition the targeted membership to removed."""
+        """Passe l'adhésion ciblée au statut removed."""
         serializer = MemberRemoveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -438,7 +438,7 @@ class CompanyMemberRemoveView(_BaseTenantView):
 
 
 class CompanyRoleListCreateView(_BaseTenantView):
-    """List company roles (roles.read) or create a custom role (roles.manage)."""
+    """Liste les rôles (roles.read) ou crée un rôle personnalisé (roles.manage)."""
 
     tenant_permission_by_method = {"GET": "roles.read", "POST": "roles.manage"}
     allowed_company_statuses_by_method = {
@@ -448,7 +448,7 @@ class CompanyRoleListCreateView(_BaseTenantView):
 
     @extend_schema(responses={200: RoleSummarySerializer(many=True)})
     def get(self, request: Request, company_id: uuid.UUID) -> Response:
-        """List all system and custom tenant roles for the company."""
+        """Liste tous les rôles tenant système et personnalisés de l'entreprise."""
         company = self._get_company(request)
         roles = Role.objects.filter(company=company).order_by("-is_system", "name")
         return _apply_no_store_headers(
@@ -460,7 +460,7 @@ class CompanyRoleListCreateView(_BaseTenantView):
         responses={201: RoleSummarySerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Create a custom tenant role under strict non-escalation rules."""
+        """Crée un rôle tenant personnalisé sous règles strictes de non-escalade."""
         serializer = CustomRoleCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -481,7 +481,7 @@ class CompanyRoleListCreateView(_BaseTenantView):
 
 
 class CompanyRoleDetailView(_BaseTenantView):
-    """Update or delete an unused custom tenant role (roles.manage, sandbox/active)."""
+    """Modifie ou supprime un rôle personnalisé inutilisé (roles.manage, sandbox/active)."""
 
     required_tenant_permission = "roles.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -496,7 +496,7 @@ class CompanyRoleDetailView(_BaseTenantView):
         company_id: uuid.UUID,
         role_id: uuid.UUID,
     ) -> Response:
-        """Update a custom tenant role under strict non-escalation rules."""
+        """Met à jour un rôle tenant personnalisé sous règles strictes de non-escalade."""
         serializer = CustomRoleUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -524,7 +524,7 @@ class CompanyRoleDetailView(_BaseTenantView):
         company_id: uuid.UUID,
         role_id: uuid.UUID,
     ) -> Response:
-        """Delete an unused non-protected custom tenant role."""
+        """Supprime un rôle tenant personnalisé non protégé et inutilisé."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
         delete_custom_role(
             company_id=company_id,
@@ -538,7 +538,7 @@ class CompanyRoleDetailView(_BaseTenantView):
 
 
 class CompanyOwnershipTransferView(_BaseTenantView):
-    """Transfer company ownership to another active member (§5.5)."""
+    """Transfère la propriété de l'entreprise à un autre membre actif (§5.5)."""
 
     required_tenant_permission = "company.transfer_ownership"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
@@ -548,7 +548,7 @@ class CompanyOwnershipTransferView(_BaseTenantView):
         responses={200: OwnershipTransferResponseSerializer},
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Execute atomic ownership transfer with ordered writes and target MFA enforcement."""
+        """Exécute un transfert atomique avec écritures ordonnées et contrôle MFA cible."""
         serializer = OwnershipTransferSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -577,14 +577,14 @@ class CompanyOwnershipTransferView(_BaseTenantView):
 
 
 class CompanyCloseView(_BaseTenantView):
-    """Permanently close a company, removing members and revoking invitations & API keys (§7.2)."""
+    """Ferme définitivement une entreprise en retirant membres, invitations et clés API (§7.2)."""
 
     required_tenant_permission = "company.close"
     allowed_company_statuses = CLOSEABLE_COMPANY_STATUSES
 
     @extend_schema(responses={200: CompanyCloseResponseSerializer})
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
-        """Close the company atomically."""
+        """Ferme l'entreprise de façon atomique."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
         result = close_company(
             company_id=company_id,

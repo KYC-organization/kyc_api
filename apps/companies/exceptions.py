@@ -1,10 +1,10 @@
-"""Domain exceptions for company onboarding and tenant RBAC operations."""
+"""Exceptions métier pour l'onboarding d'entreprise et les opérations RBAC tenant."""
 
 from typing import Any
 
 
 class CompanyError(Exception):
-    """Base domain error for company and tenant lifecycle operations."""
+    """Erreur métier de base pour les opérations sur le cycle de vie des entreprises."""
 
     status_code: int = 400
     code: str = "COMPANY_ERROR"
@@ -27,12 +27,12 @@ class CompanyError(Exception):
         super().__init__(self.detail)
 
     def to_payload(self) -> dict[str, Any]:
-        """Build the JSON error response payload."""
+        """Construit le corps JSON de la réponse d'erreur."""
         return {"code": self.code, "detail": self.detail, **self.extra}
 
 
 class EmailNotVerifiedError(CompanyError):
-    """User must verify their email address before submitting an onboarding application."""
+    """L'utilisateur doit vérifier son adresse email avant de soumettre un dossier d'onboarding."""
 
     status_code = 403
     code = "EMAIL_NOT_VERIFIED"
@@ -40,7 +40,7 @@ class EmailNotVerifiedError(CompanyError):
 
 
 class OnboardingSessionInvalidError(CompanyError):
-    """Session auth hash is no longer valid after acquiring the User row lock."""
+    """Le hash d'authentification de session n'est plus valide après verrouillage de User."""
 
     status_code = 401
     code = "SESSION_EXPIRED"
@@ -48,7 +48,7 @@ class OnboardingSessionInvalidError(CompanyError):
 
 
 class SlugGenerationError(CompanyError):
-    """Unable to allocate a unique company slug within the bounded retry limit."""
+    """Impossible d'allouer un slug d'entreprise unique dans la limite de tentatives autorisée."""
 
     status_code = 500
     code = "SLUG_GENERATION_FAILED"
@@ -56,7 +56,7 @@ class SlugGenerationError(CompanyError):
 
 
 class TenantAccessDeniedError(CompanyError):
-    """Uniform 403 returned for missing membership, nonexistent company, or missing RBAC."""
+    """Erreur 403 uniforme si l'adhésion, l'entreprise ou la permission RBAC manque."""
 
     status_code = 403
     code = "TENANT_ACCESS_DENIED"
@@ -64,7 +64,7 @@ class TenantAccessDeniedError(CompanyError):
 
 
 class TenantMFARequiredError(CompanyError):
-    """Mandatory MFA is enabled/required for the actor but not verified in the current session."""
+    """Le MFA obligatoire est activé ou requis pour l'acteur mais non vérifié dans la session."""
 
     status_code = 403
     code = "MFA_REQUIRED"
@@ -72,7 +72,7 @@ class TenantMFARequiredError(CompanyError):
 
 
 class CompanyStatusForbiddenError(CompanyError):
-    """Company lifecycle status forbids the requested operation."""
+    """Le statut actuel de l'entreprise interdit l'opération demandée."""
 
     status_code = 403
     code = "COMPANY_STATUS_FORBIDDEN"
@@ -80,7 +80,7 @@ class CompanyStatusForbiddenError(CompanyError):
 
 
 class CompanyClosedError(CompanyStatusForbiddenError):
-    """Operation is permanently forbidden on a closed company (§7.2)."""
+    """Opération définitivement interdite sur une entreprise fermée (§7.2)."""
 
     status_code = 403
     code = "COMPANY_CLOSED"
@@ -88,7 +88,7 @@ class CompanyClosedError(CompanyStatusForbiddenError):
 
 
 class CompanyAlreadyClosedError(CompanyError):
-    """Raised when attempting to close an already closed company."""
+    """Levée lors d'une tentative de fermeture d'une entreprise déjà fermée."""
 
     status_code = 409
     code = "COMPANY_ALREADY_CLOSED"
@@ -96,7 +96,7 @@ class CompanyAlreadyClosedError(CompanyError):
 
 
 class RoleEscalationError(CompanyError):
-    """Actor attempted to assign or create privileges beyond their own permissions (§5.2)."""
+    """L'acteur a tenté d'attribuer ou de créer des privilèges supérieurs aux siens (§5.2)."""
 
     status_code = 403
     code = "ROLE_ESCALATION_FORBIDDEN"
@@ -104,7 +104,7 @@ class RoleEscalationError(CompanyError):
 
 
 class ProtectedRoleError(CompanyError):
-    """System or protected roles cannot be modified or deleted."""
+    """Les rôles système ou protégés ne peuvent ni être modifiés ni être supprimés."""
 
     status_code = 403
     code = "PROTECTED_ROLE"
@@ -112,7 +112,7 @@ class ProtectedRoleError(CompanyError):
 
 
 class RoleInUseError(CompanyError):
-    """Custom role cannot be deleted while referenced by any membership or invitation."""
+    """Un rôle personnalisé ne peut pas être supprimé tant qu'il est référencé."""
 
     status_code = 409
     code = "ROLE_IN_USE"
@@ -120,7 +120,7 @@ class RoleInUseError(CompanyError):
 
 
 class RoleNameConflictError(CompanyError):
-    """Case-insensitive duplicate role name inside the same company."""
+    """Nom de rôle en doublon (insensible à la casse) au sein de la même entreprise."""
 
     status_code = 409
     code = "ROLE_NAME_ALREADY_EXISTS"
@@ -128,7 +128,7 @@ class RoleNameConflictError(CompanyError):
 
 
 class TenantResourceNotFoundError(CompanyError):
-    """Targeted membership, invitation, or role does not exist inside the company."""
+    """L'adhésion, l'invitation ou le rôle ciblé n'existe pas dans cette entreprise."""
 
     status_code = 404
     code = "TENANT_RESOURCE_NOT_FOUND"
@@ -136,7 +136,7 @@ class TenantResourceNotFoundError(CompanyError):
 
 
 class LastOwnerProtectedError(CompanyError):
-    """Company must always keep at least one active Owner (§5.5)."""
+    """L'entreprise doit toujours conserver au moins un Owner actif (§5.5)."""
 
     status_code = 409
     code = "LAST_OWNER_PROTECTED"
@@ -144,7 +144,7 @@ class LastOwnerProtectedError(CompanyError):
 
 
 class TargetAlreadyOwnerError(CompanyError):
-    """Ownership transfer target already holds the Owner role (§5.5)."""
+    """Le membre cible du transfert de propriété détient déjà le rôle Owner (§5.5)."""
 
     status_code = 409
     code = "TARGET_ALREADY_OWNER"
@@ -152,7 +152,7 @@ class TargetAlreadyOwnerError(CompanyError):
 
 
 class InvalidOwnershipTransferError(CompanyError):
-    """Invalid ownership transfer parameters (e.g. self-transfer or invalid downgrade role)."""
+    """Paramètres de transfert de propriété invalides (ex. auto-transfert ou rôle invalide)."""
 
     status_code = 400
     code = "INVALID_OWNERSHIP_TRANSFER"
@@ -160,7 +160,7 @@ class InvalidOwnershipTransferError(CompanyError):
 
 
 class MemberAlreadyExistsError(CompanyError):
-    """User already has a non-removed membership in the company."""
+    """L'utilisateur détient déjà une adhésion non retirée dans cette entreprise."""
 
     status_code = 409
     code = "MEMBER_ALREADY_EXISTS"
@@ -168,7 +168,7 @@ class MemberAlreadyExistsError(CompanyError):
 
 
 class MemberAlreadyRemovedError(CompanyError):
-    """Membership is already in removed state."""
+    """L'adhésion est déjà à l'état retiré (removed)."""
 
     status_code = 409
     code = "MEMBER_ALREADY_REMOVED"
@@ -176,7 +176,7 @@ class MemberAlreadyRemovedError(CompanyError):
 
 
 class InvitationConflictError(CompanyError):
-    """Duplicate pending invitation or invalid invitation state transition."""
+    """Invitation en attente en doublon ou transition de statut d'invitation invalide."""
 
     status_code = 409
     code = "INVITATION_CONFLICT"
@@ -184,7 +184,7 @@ class InvitationConflictError(CompanyError):
 
 
 class InvalidInvitationTokenError(CompanyError):
-    """Invitation token is invalid, expired, revoked, or already accepted."""
+    """Le jeton d'invitation est invalide, expiré, révoqué ou déjà accepté."""
 
     status_code = 400
     code = "INVALID_OR_EXPIRED_INVITATION"
@@ -192,7 +192,7 @@ class InvalidInvitationTokenError(CompanyError):
 
 
 class InvitationEmailMismatchError(CompanyError):
-    """Authenticated user's email does not match the invitation email."""
+    """L'adresse email de l'utilisateur authentifié ne correspond pas à celle de l'invitation."""
 
     status_code = 403
     code = "INVITATION_EMAIL_MISMATCH"
@@ -200,7 +200,7 @@ class InvitationEmailMismatchError(CompanyError):
 
 
 class InternalAccessDeniedError(CompanyError):
-    """User lacks active internal staff assignment, flag consistency, or internal permission."""
+    """Affectation interne active, cohérence du flag ou permission interne manquante."""
 
     status_code = 403
     code = "INTERNAL_ACCESS_DENIED"
@@ -208,7 +208,7 @@ class InternalAccessDeniedError(CompanyError):
 
 
 class LastInternalSuperAdminError(CompanyError):
-    """Platform must always retain at least one active internal_super_admin (§5.3)."""
+    """La plateforme doit toujours conserver au moins un internal_super_admin actif (§5.3)."""
 
     status_code = 409
     code = "LAST_INTERNAL_SUPER_ADMIN"
@@ -216,7 +216,7 @@ class LastInternalSuperAdminError(CompanyError):
 
 
 class SelfInternalRoleMutationError(CompanyError):
-    """Internal staff member cannot assign, change, suspend, or revoke their own role (§5.3)."""
+    """Un membre interne ne peut pas attribuer, changer, suspendre ou révoquer son rôle (§5.3)."""
 
     status_code = 403
     code = "SELF_INTERNAL_MUTATION_FORBIDDEN"
@@ -224,7 +224,7 @@ class SelfInternalRoleMutationError(CompanyError):
 
 
 class InternalRoleConflictError(CompanyError):
-    """Invalid state or duplicate non-revoked InternalRoleAssignment (§5.3)."""
+    """État invalide ou doublon d'InternalRoleAssignment non révoqué (§5.3)."""
 
     status_code = 409
     code = "INTERNAL_ROLE_CONFLICT"
@@ -232,7 +232,7 @@ class InternalRoleConflictError(CompanyError):
 
 
 class InternalResourceNotFoundError(CompanyError):
-    """Targeted user, internal role, company, or application does not exist."""
+    """L'utilisateur, le rôle interne, l'entreprise ou le dossier ciblé n'existe pas."""
 
     status_code = 404
     code = "INTERNAL_RESOURCE_NOT_FOUND"
@@ -240,7 +240,7 @@ class InternalResourceNotFoundError(CompanyError):
 
 
 class ApplicationStateError(CompanyError):
-    """CompanyApplication type or status forbids the requested review action (§7.1, §7.2)."""
+    """Le type ou le statut du dossier interdit l'action de revue demandée (§7.1, §7.2)."""
 
     status_code = 409
     code = "INVALID_APPLICATION_STATE"
@@ -248,7 +248,7 @@ class ApplicationStateError(CompanyError):
 
 
 class InvalidCompanyTransitionError(CompanyError):
-    """Requested Company status transition violates the §7.2 lifecycle state machine."""
+    """La transition de statut demandée viole la machine à états du cycle de vie (§7.2)."""
 
     status_code = 409
     code = "INVALID_COMPANY_TRANSITION"

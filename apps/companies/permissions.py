@@ -1,4 +1,4 @@
-"""DRF tenant permission and post-lock RBAC/MFA/session revalidation guard (§3.7, §5.2, §7.2)."""
+"""Permission DRF tenant et garde de revalidation post-verrou RBAC/MFA/session (§3.7, §5.2)."""
 
 from collections.abc import Callable
 from typing import Any
@@ -54,12 +54,12 @@ PostLockTenantGuard = Callable[[Company, User], None]
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for pure integer timestamps (excluding bool)."""
+    """Retourne True uniquement pour des horodatages entiers purs (hors booléens)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def get_role_permission_codes(role: Role) -> frozenset[str]:
-    """Query active tenant PlatformPermission codes for a role directly from PostgreSQL."""
+    """Récupère les codes PlatformPermission tenant actifs d'un rôle depuis PostgreSQL."""
     return frozenset(
         RolePermission.objects.filter(
             role=role,
@@ -77,7 +77,7 @@ def assert_company_status_allowed(
     allowed_statuses: frozenset[str],
     allow_suspended_owner_only: bool = False,
 ) -> None:
-    """Enforce §7.2 Company.status operational rules for a verified company member."""
+    """Applique les règles opérationnelles §7.2 sur Company.status pour un membre vérifié."""
     if company.status == CompanyStatus.CLOSED:
         raise CompanyClosedError()
 
@@ -101,7 +101,7 @@ def assert_actor_mandatory_mfa_satisfied(
     *,
     session_mfa_verified_at: object,
 ) -> None:
-    """Re-verify mandatory MFA state in PostgreSQL and integer session timestamp."""
+    """Revérifie l'état MFA obligatoire en base PostgreSQL et l'horodatage entier de session."""
     if not user_requires_mandatory_mfa(actor):
         return
     if not _is_strict_int(session_mfa_verified_at):
@@ -121,7 +121,7 @@ def verify_tenant_access_post_lock(
     allowed_statuses: frozenset[str],
     allow_suspended_owner_only: bool = False,
 ) -> tuple[Membership, frozenset[str]]:
-    """Revalidate session, MFA, active Membership, Company.status, and tenant RBAC under locks."""
+    """Revalide session, MFA, Membership actif, Company.status et RBAC tenant sous verrous."""
     if not actor.is_active or not is_session_hash_valid(actor, session_hash):
         raise OnboardingSessionInvalidError()
 
@@ -165,7 +165,7 @@ def build_tenant_post_lock_guard(
     allowed_statuses: frozenset[str],
     allow_suspended_owner_only: bool = False,
 ) -> PostLockTenantGuard:
-    """Build a PostLockGuard closure bound to the HTTP request's session and RBAC contract."""
+    """Construit un garde PostLockGuard lié à la session HTTP et au contrat RBAC."""
     raw_session = request._request.session
     raw_hash = raw_session.get(HASH_SESSION_KEY)
     session_hash = raw_hash if isinstance(raw_hash, str) else None
@@ -186,7 +186,7 @@ def build_tenant_post_lock_guard(
 
 
 def _resolve_view_permission_requirement(view: Any, method: str) -> str:
-    """Resolve the required tenant PlatformPermission code for the current HTTP method."""
+    """Résout le code PlatformPermission tenant requis pour la méthode HTTP courante."""
     by_method = getattr(view, "tenant_permission_by_method", None)
     if isinstance(by_method, dict) and method in by_method:
         return str(by_method[method])
@@ -197,7 +197,7 @@ def _resolve_view_permission_requirement(view: Any, method: str) -> str:
 
 
 def _resolve_view_allowed_statuses(view: Any, method: str) -> frozenset[str]:
-    """Resolve allowed Company statuses for the current HTTP method."""
+    """Résout les statuts Company autorisés pour la méthode HTTP courante."""
     by_method = getattr(view, "allowed_company_statuses_by_method", None)
     if isinstance(by_method, dict) and method in by_method:
         return frozenset(by_method[method])
@@ -206,10 +206,10 @@ def _resolve_view_allowed_statuses(view: Any, method: str) -> frozenset[str]:
 
 
 class HasTenantPermission(BasePermission):
-    """Real-time PostgreSQL tenant RBAC, Company.status, and cross-tenant isolation guard (§5.2)."""
+    """Garde RBAC tenant temps réel, statut d'entreprise et isolation inter-tenant (§5.2)."""
 
     def has_permission(self, request: Request, view: Any) -> bool:
-        """Validate explicit URL company_id, active Membership, Company.status, and permission."""
+        """Valide le company_id d'URL, l'adhésion active, Company.status et la permission."""
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return False
@@ -227,7 +227,7 @@ class HasTenantPermission(BasePermission):
             .filter(company=company, user=user)
             .first()
         )
-        # Uniform 403 for nonexistent company and non-members: zero cross-tenant existence leak.
+        # 403 uniforme si entreprise inexistante ou non-membre : aucune fuite d'existence.
         if membership is None:
             raise TenantAccessDeniedError()
 

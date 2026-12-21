@@ -1,4 +1,4 @@
-"""Tenant team management and custom RBAC role services with strict non-escalation (§5.2)."""
+"""Services de gestion d'équipe tenant et de rôles personnalisés avec non-escalade (§5.2)."""
 
 import uuid
 from collections.abc import Sequence
@@ -44,14 +44,14 @@ from apps.users.models import MFAStatus, User, UserMFA
 
 @dataclass(frozen=True)
 class MemberRoleChangeResult:
-    """Result of changing a member's tenant role, including MFA session invalidation flag."""
+    """Résultat du changement de rôle tenant d'un membre, incluant l'invalidation de session."""
 
     membership: Membership
     target_session_invalidated: bool
 
 
 def _lock_users_by_id_asc(user_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, User]:
-    """Lock distinct User rows in ascending UUID order per §3.7 anti-deadlock rule."""
+    """Verrouille les lignes User distinctes par UUID croissant (règle anti-deadlock §3.7)."""
     ordered_ids = sorted(set(user_ids))
     users = list(User.objects.select_for_update().filter(pk__in=ordered_ids).order_by("id"))
     return {user.id: user for user in users}
@@ -61,7 +61,7 @@ def _lock_company_memberships_by_id_asc(
     company: Company,
     membership_ids: Sequence[uuid.UUID],
 ) -> dict[uuid.UUID, Membership]:
-    """Lock distinct company Membership rows in ascending UUID order per §3.7."""
+    """Verrouille les lignes Membership distinctes par UUID croissant selon §3.7."""
     ordered_ids = sorted(set(membership_ids))
     rows = list(
         Membership.objects.select_for_update()
@@ -78,7 +78,7 @@ def _assert_actor_can_manage_target_membership(
     actor_permissions: frozenset[str],
     target_membership: Membership,
 ) -> None:
-    """Enforce §5.2 Admin/Owner hierarchy and non-escalation on target member mutations."""
+    """Applique la hiérarchie Admin/Owner et la non-escalade sur les mutations de membre."""
     if actor_membership.role.code != "owner":
         if target_membership.id == actor_membership.id:
             raise RoleEscalationError("Un Admin ne peut pas modifier ou retirer son propre rôle.")
@@ -106,7 +106,7 @@ def _assert_actor_can_manage_target_membership(
 
 
 def _assert_not_last_active_owner(company: Company, target_membership: Membership) -> None:
-    """Ensure the company keeps at least one other active Owner (§5.5)."""
+    """Vérifie que l'entreprise conserve au moins un autre Owner actif (§5.5)."""
     if target_membership.role.code != "owner":
         return
     other_owners_exist = (
@@ -133,7 +133,7 @@ def change_member_role(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> MemberRoleChangeResult:
-    """Change an active member's tenant role with non-escalation, last-Owner, and MFA rules."""
+    """Change le rôle d'un membre actif (non-escalade, dernier Owner et règles MFA)."""
     target_meta = (
         Membership.objects.filter(pk=membership_id, company_id=company_id)
         .values("id", "user_id")
@@ -243,7 +243,7 @@ def remove_member(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> Membership:
-    """Remove a company member while protecting the last active Owner and enforcing hierarchy."""
+    """Retire un membre de l'entreprise en protégeant le dernier Owner actif et la hiérarchie."""
     current_time = now or timezone.now()
     target_meta = (
         Membership.objects.filter(pk=membership_id, company_id=company_id)
@@ -316,7 +316,7 @@ def _resolve_custom_role_permissions(
     *,
     actor_permissions: frozenset[str],
 ) -> list[PlatformPermission]:
-    """Validate non-empty custom role permissions under §5.2 strict non-escalation rules."""
+    """Valide des permissions non vides de rôle personnalisé sous non-escalade stricte (§5.2)."""
     cleaned_codes = sorted({code.strip() for code in permission_codes if isinstance(code, str)})
     if not cleaned_codes:
         raise CompanyError(
@@ -364,7 +364,7 @@ def create_custom_role(
     permission_codes: Sequence[str],
     request_meta: dict[str, str | None],
 ) -> Role:
-    """Create a custom tenant role in sandbox/active with strict non-escalation (§5.2)."""
+    """Crée un rôle tenant personnalisé en sandbox/active sous non-escalade stricte (§5.2)."""
     clean_name = name.strip()
     if not clean_name:
         raise CompanyError(
@@ -436,7 +436,7 @@ def update_custom_role(
     permission_codes: Sequence[str] | None,
     request_meta: dict[str, str | None],
 ) -> Role:
-    """Update a non-protected custom tenant role with strict non-escalation (§5.2)."""
+    """Met à jour un rôle personnalisé non protégé sous non-escalade stricte (§5.2)."""
     with transaction.atomic():
         locked_company = Company.objects.select_for_update().get(pk=company_id)
         locked_actor = User.objects.select_for_update().get(pk=actor_id)
@@ -535,7 +535,7 @@ def delete_custom_role(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> None:
-    """Delete an unused custom tenant role (protected roles and assigned roles are refused)."""
+    """Supprime un rôle personnalisé inutilisé (rôles protégés ou assignés refusés)."""
     with transaction.atomic():
         locked_company = Company.objects.select_for_update().get(pk=company_id)
         locked_actor = User.objects.select_for_update().get(pk=actor_id)

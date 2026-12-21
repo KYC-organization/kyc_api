@@ -1,4 +1,4 @@
-"""Shared secure CLI helpers for bootstrap and break-glass recovery commands (§5.4)."""
+"""Utilitaires CLI sécurisés partagés pour bootstrap et récupération break-glass (§5.4)."""
 
 import getpass
 import os
@@ -15,7 +15,7 @@ INTERNAL_SUPER_ADMIN_CODE = "internal_super_admin"
 
 
 def normalize_and_validate_email(raw_email: str) -> str:
-    """Normalize and validate an email address, raising CommandError on invalid input."""
+    """Normalise et valide une adresse email, ou lève CommandError si elle est invalide."""
     normalized = normalize_email_address(raw_email)
     if not normalized:
         raise CommandError("Une adresse email valide est obligatoire.")
@@ -31,7 +31,7 @@ def read_secure_password(
     password_stdin: bool,
     password_env: str | None,
 ) -> str:
-    """Read a password securely without ever accepting a CLI --password flag (§5.4)."""
+    """Lit un mot de passe de façon sécurisée sans jamais accepter d'option CLI --password."""
     if password_stdin and password_env:
         raise CommandError(
             "Les options --password-stdin et --password-env sont mutuellement exclusives."
@@ -62,7 +62,7 @@ def read_secure_password(
 
 
 def resolve_os_operator() -> str:
-    """Return the current OS operator username safely even inside minimal containers."""
+    """Retourne le nom d'utilisateur système courant de façon sûre même en conteneur minimal."""
     try:
         operator = getpass.getuser()
         if operator:
@@ -73,7 +73,7 @@ def resolve_os_operator() -> str:
 
 
 def lock_super_admin_role_or_fail() -> Role:
-    """Lock the seeded internal_super_admin Role row inside an active transaction."""
+    """Verrouille la ligne Role internal_super_admin initialisée dans une transaction active."""
     role = (
         Role.objects.select_for_update()
         .filter(

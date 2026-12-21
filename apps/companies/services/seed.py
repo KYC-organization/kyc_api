@@ -1,4 +1,4 @@
-"""Idempotent RBAC reference data seeding for PlatformPermission and internal roles."""
+"""Initialisation idempotente des données RBAC pour PlatformPermission et rôles internes."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -9,7 +9,7 @@ from django.db import DEFAULT_DB_ALIAS
 
 @dataclass(frozen=True)
 class PermissionSpec:
-    """Declarative specification of a canonical PlatformPermission."""
+    """Spécification déclarative d'une PlatformPermission canonique."""
 
     code: str
     name: str
@@ -20,7 +20,7 @@ class PermissionSpec:
 
 @dataclass(frozen=True)
 class InternalRoleSpec:
-    """Declarative specification of a protected SikaID internal Role."""
+    """Spécification déclarative d'un rôle interne SikaID protégé."""
 
     code: str
     name: str
@@ -127,7 +127,7 @@ INTERNAL_ROLE_SPECS: tuple[InternalRoleSpec, ...] = (
 
 
 def _seed_permissions(permission_model: Any, using: str) -> dict[str, Any]:
-    """Upsert all canonical tenant and internal PlatformPermission rows."""
+    """Insère ou met à jour toutes les lignes PlatformPermission tenant et internes."""
     permissions_by_code: dict[str, Any] = {}
     for spec in ALL_PERMISSION_SPECS:
         permission, _ = permission_model.objects.using(using).update_or_create(
@@ -150,7 +150,7 @@ def _seed_internal_roles(
     permissions_by_code: dict[str, Any],
     using: str,
 ) -> None:
-    """Upsert the three protected internal roles and their exact RolePermission sets."""
+    """Insère ou met à jour les trois rôles internes protégés et leurs RolePermission exacts."""
     for role_spec in INTERNAL_ROLE_SPECS:
         role, _ = role_model.objects.using(using).update_or_create(
             company=None,
@@ -181,10 +181,10 @@ def seed_rbac_reference_data(
     apps_registry: Any = None,
     using: str = DEFAULT_DB_ALIAS,
 ) -> None:
-    """Idempotently seed canonical PlatformPermissions and protected internal Roles.
+    """Initialise de façon idempotente PlatformPermissions et rôles internes protégés.
 
-    Tenant per-company system roles (owner, admin, analyst, viewer) are intentionally
-    NOT created here; they are provisioned per company during onboarding (Step 7).
+    Les rôles système tenant par entreprise (owner, admin, analyst, viewer) ne sont
+    volontairement PAS créés ici ; ils sont provisionnés par entreprise à l'onboarding (Étape 7).
     """
     registry = apps_registry or django_apps
     permission_model = registry.get_model("companies", "PlatformPermission")

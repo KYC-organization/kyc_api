@@ -1,4 +1,4 @@
-"""Organization, onboarding application, tenant RBAC, and internal RBAC models."""
+"""Modèles d'organisation, de dossier d'onboarding et de RBAC tenant et interne."""
 
 import uuid
 from typing import Any
@@ -13,7 +13,7 @@ from apps.users.models import normalize_email_address
 
 
 class CompanyStatus(models.TextChoices):
-    """Lifecycle states of a client B2B company."""
+    """États du cycle de vie d'une entreprise cliente B2B."""
 
     PENDING_VALIDATION = "pending_validation", "Pending validation"
     SANDBOX = "sandbox", "Sandbox"
@@ -23,7 +23,7 @@ class CompanyStatus(models.TextChoices):
 
 
 class CompanyApplicationType(models.TextChoices):
-    """Types of company onboarding and compliance applications."""
+    """Types de dossiers d'onboarding et de conformité d'une entreprise."""
 
     ONBOARDING = "onboarding", "Onboarding"
     PRODUCTION_UPGRADE = "production_upgrade", "Production upgrade"
@@ -31,7 +31,7 @@ class CompanyApplicationType(models.TextChoices):
 
 
 class CompanyApplicationStatus(models.TextChoices):
-    """Workflow states of a company application."""
+    """États de traitement d'un dossier d'entreprise."""
 
     DRAFT = "draft", "Draft"
     SUBMITTED = "submitted", "Submitted"
@@ -43,14 +43,14 @@ class CompanyApplicationStatus(models.TextChoices):
 
 
 class RBACScope(models.TextChoices):
-    """Disjoint authorization scopes separating tenant B2B and SikaID internal RBAC."""
+    """Périmètres d'autorisation disjoints séparant le RBAC tenant B2B et interne SikaID."""
 
     TENANT = "tenant", "Tenant"
     INTERNAL = "internal", "Internal"
 
 
 class MembershipStatus(models.TextChoices):
-    """Lifecycle states of a user's membership in a client company."""
+    """États du cycle de vie de l'adhésion d'un utilisateur dans une entreprise cliente."""
 
     ACTIVE = "active", "Active"
     SUSPENDED = "suspended", "Suspended"
@@ -58,7 +58,7 @@ class MembershipStatus(models.TextChoices):
 
 
 class InvitationStatus(models.TextChoices):
-    """Lifecycle states of a company team invitation."""
+    """États du cycle de vie d'une invitation d'équipe d'entreprise."""
 
     PENDING = "pending", "Pending"
     ACCEPTED = "accepted", "Accepted"
@@ -67,7 +67,7 @@ class InvitationStatus(models.TextChoices):
 
 
 class InternalRoleAssignmentStatus(models.TextChoices):
-    """Lifecycle states of a SikaID internal staff role assignment."""
+    """États du cycle de vie d'une affectation de rôle du personnel interne SikaID."""
 
     ACTIVE = "active", "Active"
     SUSPENDED = "suspended", "Suspended"
@@ -75,7 +75,7 @@ class InternalRoleAssignmentStatus(models.TextChoices):
 
 
 class Company(models.Model):
-    """Client B2B tenant organization."""
+    """Organisation cliente B2B (tenant)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
@@ -107,7 +107,7 @@ class Company(models.Model):
 
 
 class CompanyApplication(models.Model):
-    """Onboarding, production upgrade, or KYB renewal application for a company."""
+    """Dossier d'onboarding, de passage en production ou de renouvellement KYB d'une entreprise."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
@@ -175,7 +175,7 @@ class CompanyApplication(models.Model):
 
 
 class PlatformPermission(models.Model):
-    """Canonical RBAC permission scoped strictly to either tenant or internal surfaces."""
+    """Permission RBAC canonique rattachée strictement au périmètre tenant ou interne."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=128, unique=True)
@@ -199,7 +199,7 @@ class PlatformPermission(models.Model):
 
 
 class Role(models.Model):
-    """Tenant-scoped (system or custom) or internal SikaID-scoped RBAC role."""
+    """Rôle RBAC de périmètre tenant (système ou personnalisé) ou interne SikaID."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
@@ -259,7 +259,7 @@ class Role(models.Model):
 
 
 class RolePermission(models.Model):
-    """Mapping between a Role and a PlatformPermission constrained to the same scope."""
+    """Association entre un Role et une PlatformPermission contrainte au même périmètre."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     role = models.ForeignKey(
@@ -285,7 +285,7 @@ class RolePermission(models.Model):
 
 
 class Membership(models.Model):
-    """Association between a User and a client B2B Company with a tenant Role."""
+    """Association entre un utilisateur et une entreprise cliente B2B avec un rôle tenant."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -298,7 +298,7 @@ class Membership(models.Model):
         on_delete=models.CASCADE,
         related_name="memberships",
     )
-    # RESTRICT blocks direct role.delete() while allowing Company diamond-cascade.
+    # RESTRICT bloque role.delete() direct tout en autorisant la cascade en diamant de Company.
     role = models.ForeignKey(
         Role,
         on_delete=models.RESTRICT,
@@ -345,7 +345,7 @@ class Membership(models.Model):
 
 
 class Invitation(models.Model):
-    """Email invitation granting a tenant Role inside a client Company."""
+    """Invitation par email attribuant un rôle tenant dans une entreprise cliente."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
@@ -354,7 +354,7 @@ class Invitation(models.Model):
         related_name="invitations",
     )
     email = models.EmailField()
-    # RESTRICT blocks direct role.delete() while allowing Company diamond-cascade.
+    # RESTRICT bloque role.delete() direct tout en autorisant la cascade en diamant de Company.
     role = models.ForeignKey(
         Role,
         on_delete=models.RESTRICT,
@@ -402,12 +402,12 @@ class Invitation(models.Model):
         ]
 
     def clean(self) -> None:
-        """Normalize invited email before model validation."""
+        """Normalise l'email invité avant la validation du modèle."""
         super().clean()
         self.email = normalize_email_address(self.email)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Always persist normalized lowercase invitation emails."""
+        """Persiste toujours les adresses email d'invitation normalisées en minuscules."""
         self.email = normalize_email_address(self.email)
         super().save(*args, **kwargs)
 
@@ -416,7 +416,7 @@ class Invitation(models.Model):
 
 
 class InternalRoleAssignment(models.Model):
-    """Authoritative source of truth for SikaID internal staff roles."""
+    """Source de vérité faisant autorité pour les rôles du personnel interne SikaID."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(

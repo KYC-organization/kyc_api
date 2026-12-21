@@ -1,10 +1,10 @@
-"""DRF serializers for company onboarding endpoints (§7.1)."""
+"""Sérialiseurs DRF pour les endpoints d'onboarding et de gestion d'entreprise (§7.1)."""
 
 from rest_framework import serializers
 
 
 class OnboardingApplicationCreateSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/onboarding/applications (slug generated server-side)."""
+    """Données d'entrée pour POST /api/v1/onboarding/applications (slug généré côté serveur)."""
 
     company_name = serializers.CharField(max_length=255)
     country_code = serializers.CharField(required=False, default="TG", min_length=2, max_length=2)
@@ -21,7 +21,7 @@ class OnboardingApplicationCreateSerializer(serializers.Serializer):
     )
 
     def validate_country_code(self, value: str) -> str:
-        """Ensure country_code is a 2-letter uppercase ISO code."""
+        """Vérifie que country_code est un code ISO à 2 lettres en majuscules."""
         cleaned = value.strip().upper()
         if len(cleaned) != 2 or not cleaned.isalpha():
             raise serializers.ValidationError("Le code pays doit contenir 2 lettres ISO.")
@@ -29,7 +29,7 @@ class OnboardingApplicationCreateSerializer(serializers.Serializer):
 
 
 class OnboardingApplicationResponseSerializer(serializers.Serializer):
-    """Response payload for POST /api/v1/onboarding/applications matching §7.1."""
+    """Réponse de POST /api/v1/onboarding/applications conforme à §7.1."""
 
     company_id = serializers.UUIDField(read_only=True)
     application_id = serializers.UUIDField(read_only=True)
@@ -48,7 +48,7 @@ class OnboardingApplicationResponseSerializer(serializers.Serializer):
 
 
 class CompanyProfileSerializer(serializers.Serializer):
-    """Read-only tenant company profile response."""
+    """Réponse en lecture seule du profil d'entreprise tenant."""
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
@@ -60,14 +60,14 @@ class CompanyProfileSerializer(serializers.Serializer):
 
 
 class InvitationCreateSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/companies/{company_id}/invitations."""
+    """Données d'entrée pour POST /api/v1/companies/{company_id}/invitations."""
 
     email = serializers.EmailField()
     role_id = serializers.UUIDField()
 
 
 class InvitationSummarySerializer(serializers.Serializer):
-    """Safe invitation metadata response (never exposes token_hash or raw_token)."""
+    """Métadonnées sûres d'une invitation (n'expose jamais token_hash ni raw_token)."""
 
     id = serializers.UUIDField(read_only=True)
     company_id = serializers.UUIDField(read_only=True)
@@ -81,13 +81,13 @@ class InvitationSummarySerializer(serializers.Serializer):
 
 
 class InvitationAcceptSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/invitations/accept."""
+    """Données d'entrée pour POST /api/v1/invitations/accept."""
 
     token = serializers.CharField(min_length=16, max_length=256)
 
 
 class InvitationAcceptResponseSerializer(serializers.Serializer):
-    """Response payload after accepting a company invitation."""
+    """Réponse après acceptation d'une invitation d'entreprise."""
 
     company_id = serializers.UUIDField(read_only=True)
     membership_id = serializers.UUIDField(read_only=True)
@@ -99,7 +99,7 @@ class InvitationAcceptResponseSerializer(serializers.Serializer):
 
 
 class MemberSummarySerializer(serializers.Serializer):
-    """Tenant company membership summary."""
+    """Résumé d'une adhésion à une entreprise tenant."""
 
     id = serializers.UUIDField(read_only=True)
     user_id = serializers.UUIDField(read_only=True)
@@ -112,19 +112,19 @@ class MemberSummarySerializer(serializers.Serializer):
 
 
 class MemberRoleUpdateSerializer(serializers.Serializer):
-    """Input payload for PATCH /api/v1/companies/{company_id}/members/{membership_id}/role."""
+    """Données d'entrée pour PATCH /api/v1/companies/{company_id}/members/{membership_id}/role."""
 
     role_id = serializers.UUIDField()
 
 
 class MemberRemoveSerializer(serializers.Serializer):
-    """Optional input payload for DELETE /api/v1/companies/{company_id}/members/{membership_id}."""
+    """Données d'entrée optionnelles pour DELETE .../members/{membership_id}."""
 
     reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=64)
 
 
 class RoleSummarySerializer(serializers.Serializer):
-    """Tenant role representation with its active permission codes."""
+    """Représentation d'un rôle tenant avec ses codes de permissions actives."""
 
     id = serializers.UUIDField(read_only=True)
     company_id = serializers.UUIDField(read_only=True)
@@ -137,7 +137,7 @@ class RoleSummarySerializer(serializers.Serializer):
 
 
 class CustomRoleCreateSerializer(serializers.Serializer):
-    """Input payload for creating a custom tenant role."""
+    """Données d'entrée pour la création d'un rôle tenant personnalisé."""
 
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(required=False, allow_blank=True, default="")
@@ -148,7 +148,7 @@ class CustomRoleCreateSerializer(serializers.Serializer):
 
 
 class CustomRoleUpdateSerializer(serializers.Serializer):
-    """Input payload for partially updating a custom tenant role."""
+    """Données d'entrée pour la mise à jour partielle d'un rôle tenant personnalisé."""
 
     name = serializers.CharField(required=False, max_length=120)
     description = serializers.CharField(required=False, allow_blank=True)
@@ -160,14 +160,14 @@ class CustomRoleUpdateSerializer(serializers.Serializer):
 
 
 class OwnershipTransferSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/companies/{company_id}/transfer-ownership (§5.5)."""
+    """Données d'entrée pour POST /api/v1/companies/{company_id}/transfer-ownership (§5.5)."""
 
     target_membership_id = serializers.UUIDField()
     downgrade_role_id = serializers.UUIDField(required=False, allow_null=True, default=None)
 
 
 class OwnershipTransferResponseSerializer(serializers.Serializer):
-    """Response payload after transferring company ownership."""
+    """Réponse après transfert de propriété d'une entreprise."""
 
     company_id = serializers.UUIDField(read_only=True)
     new_owner_membership_id = serializers.UUIDField(read_only=True)
@@ -177,7 +177,7 @@ class OwnershipTransferResponseSerializer(serializers.Serializer):
 
 
 class CompanyCloseResponseSerializer(serializers.Serializer):
-    """Response payload after permanently closing a company (§7.2)."""
+    """Réponse après fermeture définitive d'une entreprise (§7.2)."""
 
     company_id = serializers.UUIDField(read_only=True)
     status = serializers.CharField(read_only=True)
