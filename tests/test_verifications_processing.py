@@ -314,6 +314,9 @@ def test_simulated_engine_result_is_never_persisted_logged_or_cached(
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             super().process_document(front_image, back_image, document_type, country)
             return EngineProcessingResult(
@@ -415,6 +418,9 @@ def test_concurrent_workers_process_verification_at_most_once(tmp_path: Path) ->
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             nonlocal call_count
             with call_lock:
@@ -647,6 +653,9 @@ def test_transient_error_retries_and_respects_single_max_attempts_cap(tmp_path: 
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             attempts_seen["count"] += 1
             if attempts_seen["count"] == 1:
@@ -684,6 +693,9 @@ def test_transient_error_retries_and_respects_single_max_attempts_cap(tmp_path: 
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             always_fail_calls["count"] += 1
             raise TransientProcessingError("indisponible")
@@ -724,6 +736,9 @@ def test_soft_time_limit_exceeded_ends_in_processing_timeout(tmp_path: Path) -> 
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             raise SoftTimeLimitExceeded()
 
@@ -867,6 +882,9 @@ def test_permanent_engine_error_does_not_retry(tmp_path: Path) -> None:
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             raise PermanentProcessingError("format non supporté", code="UNSUPPORTED_DOCUMENT")
 

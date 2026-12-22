@@ -32,6 +32,14 @@ class VerificationStatus(models.TextChoices):
     FAILED = "failed", "Failed"
 
 
+class VerificationComparisonResult(models.TextChoices):
+    """Verdict global de comparaison textuelle (distinct du statut technique)."""
+
+    MATCH = "match", "Match"
+    MISMATCH = "mismatch", "Mismatch"
+    INCONCLUSIVE = "inconclusive", "Inconclusive"
+
+
 class VerificationDocumentSide(models.TextChoices):
     """Faces de document autorisées pour les CNI du MVP (biométrie/selfie exclus)."""
 
@@ -108,6 +116,19 @@ class Verification(models.Model):
         choices=VerificationStatus.choices,
         default=VerificationStatus.PENDING,
     )
+    # Données déclarées chiffrées par clé Fernet versionnée ; effacées dès completed/failed.
+    declared_data_encrypted = models.TextField(blank=True, default="")
+    declared_data_key_version = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Verdict global et verdicts par champ non sensibles (jamais les valeurs extraites).
+    comparison_result = models.CharField(
+        max_length=16,
+        choices=VerificationComparisonResult.choices,
+        blank=True,
+        default="",
+    )
+    field_verdicts = models.JSONField(default=dict, blank=True)
+    # Métadonnées moteur en liste blanche stricte (zéro PII).
+    engine_metadata = models.JSONField(default=dict, blank=True)
     processing_started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     failed_at = models.DateTimeField(null=True, blank=True)
@@ -213,6 +234,37 @@ class Verification(models.Model):
                     )
                 ),
                 name="ck_verif_state_failed",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(comparison_result="")
+                    | Q(comparison_result__in=VerificationComparisonResult.values)
+                ),
+                name="ck_verif_comp_result_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(comparison_result="")
+                    | (
+                        Q(status=VerificationStatus.COMPLETED)
+                        & Q(mode=VerificationMode.VERIFICATION)
+                    )
+                ),
+                name="ck_verif_comp_only_completed",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (Q(declared_data_encrypted="") & Q(declared_data_key_version__isnull=True))
+                    | (~Q(declared_data_encrypted="") & Q(declared_data_key_version__gte=1))
+                ),
+                name="ck_verif_decl_key_ver_sync",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status__in=[VerificationStatus.COMPLETED, VerificationStatus.FAILED])
+                    | (Q(declared_data_encrypted="") & Q(declared_data_key_version__isnull=True))
+                ),
+                name="ck_verif_decl_erased_terminal",
             ),
         ]
 

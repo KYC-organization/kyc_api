@@ -7,7 +7,10 @@ import environ
 from corsheaders.defaults import default_headers
 from kombu import Queue
 
-from config.settings.validators import parse_api_key_peppers
+from config.settings.validators import (
+    parse_api_key_peppers,
+    parse_verification_data_encryption_keys,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -138,10 +141,22 @@ CORS_ALLOW_HEADERS: list[str] = list(
     dict.fromkeys([*default_headers, "x-csrftoken", "content-type", "authorization"])
 )
 
-# Paramètres cryptographiques : chiffrement TOTP MFA et hachage HMAC-SHA256 des clés API.
+# Paramètres cryptographiques : chiffrement TOTP MFA, peppers API Keys et chiffrement declared_data.
 MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
 API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
 API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
+# Clés Fernet versionnées dédiées au chiffrement au repos de declared_data (rotation sans coupure).
+VERIFICATION_DATA_ENCRYPTION_KEYS: dict[int, str] = parse_verification_data_encryption_keys(
+    env.json("VERIFICATION_DATA_ENCRYPTION_KEYS", default={})
+)
+VERIFICATION_DATA_ACTIVE_KEY_VERSION: int = env.int(
+    "VERIFICATION_DATA_ACTIVE_KEY_VERSION",
+    default=1,
+)
+VERIFICATION_MAX_DECLARED_DATA_BYTES: int = env.int(
+    "VERIFICATION_MAX_DECLARED_DATA_BYTES",
+    default=4096,
+)
 
 # E-mails : SMTP par défaut ; console en dev et locmem en test.
 EMAIL_BACKEND: str = env(
@@ -284,6 +299,26 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
 
 # Traitement asynchrone des vérifications (Phase 4) : moteur, délais et plafond unique.
 VERIFICATION_ENGINE: str = env("VERIFICATION_ENGINE", default="simulated")
+# Variante de test du moteur simulé : strictement interdite en production (prod.py).
+VERIFICATION_SIMULATED_SCENARIO: str = env("VERIFICATION_SIMULATED_SCENARIO", default="")
+# Seuils et tolérance de comparaison champ par champ (Phase 5).
+VERIFICATION_MATCH_MIN_CONFIDENCE_STRICT: float = env.float(
+    "VERIFICATION_MATCH_MIN_CONFIDENCE_STRICT",
+    default=0.85,
+)
+VERIFICATION_MATCH_MIN_CONFIDENCE_TEXT: float = env.float(
+    "VERIFICATION_MATCH_MIN_CONFIDENCE_TEXT",
+    default=0.80,
+)
+# 0 = égalité exacte après normalisation/ordre ; >= 1 = distance max sur noms longs uniquement.
+VERIFICATION_NAME_MAX_EDIT_DISTANCE: int = env.int(
+    "VERIFICATION_NAME_MAX_EDIT_DISTANCE",
+    default=1,
+)
+VERIFICATION_NAME_MIN_LENGTH_FOR_TOLERANCE: int = env.int(
+    "VERIFICATION_NAME_MIN_LENGTH_FOR_TOLERANCE",
+    default=6,
+)
 VERIFICATION_TASK_SOFT_TIME_LIMIT: int = env.int("VERIFICATION_TASK_SOFT_TIME_LIMIT", default=60)
 VERIFICATION_TASK_TIME_LIMIT: int = env.int("VERIFICATION_TASK_TIME_LIMIT", default=120)
 # Plafond unique cumulé (retries Celery + rattrapages Beat) pour une vérification.

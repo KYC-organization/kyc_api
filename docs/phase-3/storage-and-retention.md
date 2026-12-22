@@ -12,15 +12,16 @@
 ## 2. Politique de rétention et purge automatique (valeur provisoire)
 - La durée de conservation des documents d'identité est pilotée par la variable `VERIFICATION_DOCUMENT_RETENTION_DAYS` (défaut actuel : **30 jours**), utilisée pour calculer `Verification.expires_at` à la création.
 - **Statut provisoire** : cette durée de **30 jours** est une **valeur technique provisoire**, à confirmer juridiquement avant toute mise en production avec des données réelles.
-- **Purge périodique activée en Phase 4B** (`apps.verifications.tasks.purge_expired_verification_documents`, planifiée par `celery_beat` sur la file `maintenance`) :
+- **Purge périodique activée en Phase 4B et étendue en Phase 5B** (`apps.verifications.tasks.purge_expired_verification_documents`, planifiée par `celery_beat` sur la file `maintenance`) :
   - sélectionne par lots (`VERIFICATION_PURGE_BATCH_SIZE`) les vérifications dont `expires_at <= now` et `documents_purged_at IS NULL`, en **excluant strictement** celles en statut `processing` ;
   - supprime les **fichiers physiques sur disque avant** de supprimer les lignes `VerificationDocument` en base (en cas d'erreur disque, les lignes DB sont conservées pour reprise au passage suivant) ;
-  - **conserve la ligne `Verification`** (statut, horodatages, code d'erreur, historique d'audit) et renseigne `Verification.documents_purged_at` ;
-  - est strictement **idempotente** et journalise chaque purge dans `AuditLog` (`verification.documents_purged`) avec des compteurs uniquement (**aucune PII, aucune `storage_key`, aucun `sha256`**).
+  - **conserve la ligne `Verification`** (statut, horodatages, code d'erreur, `comparison_result`, `field_verdicts`, `engine_metadata` en liste blanche, historique d'audit) et renseigne `Verification.documents_purged_at` ;
+  - **filet de sécurité Phase 5B pour `declared_data_encrypted`** : en fonctionnement normal, `declared_data_encrypted` (chiffré au repos avec clé Fernet versionnée dédiée `VERIFICATION_DATA_ENCRYPTION_KEYS`) est effacé atomiquement dès le passage à un état final (`completed` ou `failed`, garanti par la contrainte PostgreSQL `ck_verif_decl_erased_terminal`). Si une vérification expire sans jamais atteindre d'état final, la purge efface aussi `declared_data_encrypted` et `declared_data_key_version` dans la même transaction ;
+  - est strictement **idempotente** et journalise chaque purge dans `AuditLog` (`verification.documents_purged`) avec des compteurs/booléens uniquement (`deleted_documents_count`, `deleted_files_count`, `declared_data_purged` — **aucune PII, aucune `storage_key`, aucun `sha256`**).
 - En protection des données personnelles, `Verification.company` utilise `on_delete=models.PROTECT` afin d'empêcher la suppression silencieuse d'une entreprise tant que des dossiers de vérification existent.
 
 ## 3. Points juridiques et réglementaires à confirmer avant mise en production
 Avant tout traitement de données réelles en production, valider formellement avec le conseil juridique / DPO :
 1. **Durée exacte de conservation des images brutes** (30 jours par défaut actuellement vs durée plus courte après traitement ou durée imposée par les clients) au regard de la législation togolaise sur la protection des données à caractère personnel (Loi n° 2019-014 / IPDCP) et des règles UEMOA.
-2. **Durée de conservation différenciée** entre les pièces d'identité (images brutes purgées), les métadonnées de `Verification` conservées après purge, et les journaux `AuditLog` (obligations de preuve et exigences AML/KYC des institutions clientes).
+2. **Durée de conservation différenciée** entre les pièces d'identité (images brutes purgées), les métadonnées et verdicts non-PII de `Verification` conservés après purge, et les journaux `AuditLog` (obligations de preuve et exigences AML/KYC des institutions clientes).
 3. **Encadrement contractuel B2B** (clauses sous-traitant / responsable de traitement, information des personnes concernées, modalités de purge anticipée sur demande client).

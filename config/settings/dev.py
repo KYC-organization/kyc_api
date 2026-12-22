@@ -9,6 +9,7 @@ from config.settings.base import (
     REST_FRAMEWORK,
     SECRET_KEY,
     SPECTACULAR_SETTINGS,
+    VERIFICATION_DATA_ENCRYPTION_KEYS,
     env,
 )
 
@@ -24,6 +25,11 @@ if not MFA_ENCRYPTION_KEY:
 
 if not API_KEY_PEPPERS:
     API_KEY_PEPPERS = {1: "dev-only-api-key-pepper-v1-do-not-use-in-production"}
+
+if not VERIFICATION_DATA_ENCRYPTION_KEYS:
+    VERIFICATION_DATA_ENCRYPTION_KEYS = {
+        1: base64.urlsafe_b64encode(b"dev-only-verif-data-key-32bytes!").decode("ascii")
+    }
 
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"])

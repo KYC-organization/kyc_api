@@ -4,6 +4,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
@@ -17,15 +18,24 @@ from apps.verifications.engine import (
     EngineProcessingResult,
     PermanentProcessingError,
     TransientProcessingError,
+    build_safe_engine_metadata,
     get_document_processing_engine,
+    validate_engine_metadata_whitelist,
+    validate_engine_result_contract,
 )
 from apps.verifications.exceptions import PrivateStorageError
+from apps.verifications.matching import (
+    compare_declared_with_extraction,
+    resolve_mrz_checksums,
+)
 from apps.verifications.models import (
     Verification,
     VerificationDocument,
     VerificationDocumentSide,
+    VerificationMode,
     VerificationStatus,
 )
+from apps.verifications.services.crypto import VerificationCryptoError, decrypt_declared_data
 from apps.verifications.services.storage import read_private_document
 
 logger = logging.getLogger(__name__)
@@ -37,6 +47,7 @@ ERROR_DOCUMENT_FILE_MISSING = "DOCUMENT_FILE_MISSING"
 ERROR_PROCESSING_ENGINE_ERROR = "PROCESSING_ENGINE_ERROR"
 ERROR_PROCESSING_TIMEOUT = "PROCESSING_TIMEOUT"
 ERROR_MAX_ATTEMPTS_EXCEEDED = "PROCESSING_MAX_ATTEMPTS_EXCEEDED"
+ERROR_DECLARED_DATA_UNAVAILABLE = "DECLARED_DATA_UNAVAILABLE"
 
 
 @dataclass(frozen=True)
@@ -46,9 +57,30 @@ class AcquiredVerification:
     verification_id: uuid.UUID
     company_id: uuid.UUID
     environment: str
+    mode: str
     document_type: str
     country: str
     attempt: int
+
+
+@dataclass(frozen=True)
+class LoadedDocumentPair:
+    """Octets originaux et content_type recto/verso prêts pour le moteur (sans ré-encodage)."""
+
+    front_bytes: bytes
+    back_bytes: bytes
+    front_content_type: str
+    back_content_type: str
+
+
+@dataclass(frozen=True)
+class _EvaluationPayload:
+    """Sortie strictement non-PII calculée en mémoire pour finaliser la vérification."""
+
+    comparison_result: str
+    field_verdicts: dict[str, Any]
+    engine_metadata: dict[str, Any]
+    verdict_counts: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -122,8 +154,19 @@ def acquire_verification_for_processing(
             verification.failed_at = current_time
             verification.completed_at = None
             verification.error_code = ERROR_MAX_ATTEMPTS_EXCEEDED
+            # Effacement atomique des données déclarées dès l'état final failed.
+            verification.declared_data_encrypted = ""
+            verification.declared_data_key_version = None
             verification.save(
-                update_fields=["status", "failed_at", "completed_at", "error_code", "updated_at"]
+                update_fields=[
+                    "status",
+                    "failed_at",
+                    "completed_at",
+                    "error_code",
+                    "declared_data_encrypted",
+                    "declared_data_key_version",
+                    "updated_at",
+                ]
             )
             _record_processing_audit(
                 verification=verification,
@@ -163,6 +206,7 @@ def acquire_verification_for_processing(
             verification_id=verification.id,
             company_id=verification.company_id,
             environment=verification.environment,
+            mode=verification.mode,
             document_type=verification.document_type,
             country=verification.country,
             attempt=verification.processing_attempts,
@@ -173,9 +217,16 @@ def mark_verification_completed(
     verification_id: uuid.UUID,
     *,
     expected_attempt: int,
+    comparison_result: str = "",
+    field_verdicts: dict[str, Any] | None = None,
+    engine_metadata: dict[str, Any] | None = None,
+    verdict_counts: dict[str, int] | None = None,
     now: datetime | None = None,
 ) -> bool:
-    """Effectue la transition atomique processing -> completed avec fencing sur attempt."""
+    """Effectue la transition atomique processing -> completed et efface declared_data_encrypted."""
+    safe_metadata = (
+        validate_engine_metadata_whitelist(engine_metadata) if engine_metadata else {}
+    )
     current_time = now or timezone.now()
     with transaction.atomic():
         verification = (
@@ -194,14 +245,39 @@ def mark_verification_completed(
         verification.completed_at = current_time
         verification.failed_at = None
         verification.error_code = ""
+        verification.comparison_result = comparison_result
+        verification.field_verdicts = dict(field_verdicts) if field_verdicts else {}
+        verification.engine_metadata = safe_metadata
+        # Effacement atomique des données déclarées chiffrées dans la même transaction.
+        verification.declared_data_encrypted = ""
+        verification.declared_data_key_version = None
         verification.save(
-            update_fields=["status", "completed_at", "failed_at", "error_code", "updated_at"]
+            update_fields=[
+                "status",
+                "completed_at",
+                "failed_at",
+                "error_code",
+                "comparison_result",
+                "field_verdicts",
+                "engine_metadata",
+                "declared_data_encrypted",
+                "declared_data_key_version",
+                "updated_at",
+            ]
         )
+        audit_meta: dict[str, object] = {
+            "attempt": expected_attempt,
+            "mode": verification.mode,
+            "comparison_result": comparison_result or None,
+            "is_simulated": safe_metadata.get("is_simulated"),
+        }
+        if verdict_counts:
+            audit_meta.update(verdict_counts)
         _record_processing_audit(
             verification=verification,
             action=AuditAction.VERIFICATION_COMPLETED,
             outcome=AuditOutcome.SUCCESS,
-            metadata={"attempt": expected_attempt},
+            metadata=audit_meta,
         )
         return True
 
@@ -213,7 +289,7 @@ def mark_verification_failed(
     error_code: str,
     now: datetime | None = None,
 ) -> bool:
-    """Effectue la transition atomique processing -> failed avec fencing sur attempt."""
+    """Effectue la transition atomique processing -> failed et efface declared_data_encrypted."""
     normalized_code = (error_code or ERROR_PROCESSING_ENGINE_ERROR).strip()[:64]
     current_time = now or timezone.now()
     with transaction.atomic():
@@ -233,8 +309,19 @@ def mark_verification_failed(
         verification.failed_at = current_time
         verification.completed_at = None
         verification.error_code = normalized_code
+        # Effacement atomique des données déclarées chiffrées dès l'état final failed.
+        verification.declared_data_encrypted = ""
+        verification.declared_data_key_version = None
         verification.save(
-            update_fields=["status", "failed_at", "completed_at", "error_code", "updated_at"]
+            update_fields=[
+                "status",
+                "failed_at",
+                "completed_at",
+                "error_code",
+                "declared_data_encrypted",
+                "declared_data_key_version",
+                "updated_at",
+            ]
         )
         _record_processing_audit(
             verification=verification,
@@ -251,7 +338,11 @@ def release_verification_for_retry(
     expected_attempt: int,
     error_code: str,
 ) -> bool:
-    """Repasse atomiquement processing -> pending sur erreur transitoire avec fencing."""
+    """Repasse atomiquement processing -> pending sur erreur transitoire avec fencing.
+
+    Conserve intentionnellement declared_data_encrypted afin que les retries et le
+    rattrapage Beat puissent relancer la comparaison.
+    """
     normalized_code = (error_code or ERROR_PROCESSING_ENGINE_ERROR).strip()[:64]
     with transaction.atomic():
         verification = (
@@ -294,8 +385,8 @@ def release_verification_for_retry(
         return True
 
 
-def load_verification_document_pair(acquired: AcquiredVerification) -> tuple[bytes, bytes]:
-    """Vérifie la présence du recto et du verso en base et lit leurs octets en stockage privé."""
+def load_verification_document_pair(acquired: AcquiredVerification) -> LoadedDocumentPair:
+    """Vérifie la présence du recto et du verso en base et lit leurs octets originaux."""
     documents = list(
         VerificationDocument.objects.for_tenant(acquired.company_id, acquired.environment).filter(
             verification_id=acquired.verification_id
@@ -324,16 +415,82 @@ def load_verification_document_pair(acquired: AcquiredVerification) -> tuple[byt
             code=exc.code,
         ) from exc
 
-    return front_bytes, back_bytes
+    return LoadedDocumentPair(
+        front_bytes=front_bytes,
+        back_bytes=back_bytes,
+        front_content_type=front_doc.content_type,
+        back_content_type=back_doc.content_type,
+    )
+
+
+def _load_declared_data_in_memory(acquired: AcquiredVerification) -> dict[str, str]:
+    """Charge et déchiffre declared_data uniquement en mémoire pour le mode verification."""
+    row = (
+        Verification.objects.for_tenant(acquired.company_id, acquired.environment)
+        .filter(pk=acquired.verification_id)
+        .values("declared_data_encrypted", "declared_data_key_version")
+        .first()
+    )
+    if not row or not row["declared_data_encrypted"] or not row["declared_data_key_version"]:
+        raise PermanentProcessingError(
+            "Les données déclarées chiffrées sont indisponibles pour la comparaison.",
+            code=ERROR_DECLARED_DATA_UNAVAILABLE,
+        )
+    try:
+        return decrypt_declared_data(
+            row["declared_data_encrypted"],
+            int(row["declared_data_key_version"]),
+        )
+    except VerificationCryptoError as exc:
+        raise PermanentProcessingError(
+            "Échec de déchiffrement des données déclarées.",
+            code=ERROR_DECLARED_DATA_UNAVAILABLE,
+        ) from exc
 
 
 def _validate_engine_result_without_persisting(result: EngineProcessingResult) -> None:
-    """Contrôle uniquement le statut d'erreur du moteur sans stocker, logger ni cacher."""
+    """Contrôle la version de contrat et le statut d'erreur moteur sans stocker ni logger."""
+    validate_engine_result_contract(result)
     if result.errors:
         raise PermanentProcessingError(
             "Le moteur documentaire a retourné une erreur de traitement.",
             code=ERROR_PROCESSING_ENGINE_ERROR,
         )
+
+
+def _evaluate_engine_result(
+    acquired: AcquiredVerification,
+    engine_result: EngineProcessingResult,
+) -> _EvaluationPayload:
+    """Calcule en mémoire les verdicts non-PII (verification) ou métadonnées (extraction)."""
+    _validate_engine_result_without_persisting(engine_result)
+
+    if acquired.mode == VerificationMode.VERIFICATION:
+        declared_data: dict[str, str] | None = None
+        try:
+            declared_data = _load_declared_data_in_memory(acquired)
+            outcome = compare_declared_with_extraction(declared_data, engine_result)
+            return _EvaluationPayload(
+                comparison_result=outcome.overall_result,
+                field_verdicts=outcome.serialize_field_verdicts(),
+                engine_metadata=outcome.engine_metadata,
+                verdict_counts=outcome.count_verdict_statuses(),
+            )
+        finally:
+            # Libération immédiate du dictionnaire en clair dès la fin du calcul.
+            declared_data = None
+
+    mrz_report = resolve_mrz_checksums(engine_result.mrz)
+    safe_metadata = build_safe_engine_metadata(
+        engine_result,
+        mrz_checksums_valid=mrz_report.all_valid,
+    )
+    return _EvaluationPayload(
+        comparison_result="",
+        field_verdicts={},
+        engine_metadata=safe_metadata,
+        verdict_counts=None,
+    )
 
 
 def _handle_transient_failure(
@@ -377,23 +534,24 @@ def run_verification_processing(
     *,
     engine: DocumentProcessingEngine | None = None,
 ) -> ProcessingOutcome:
-    """Orchestre le traitement asynchrone atomique et idempotent d'une vérification."""
+    """Orchestre le traitement asynchrone atomique, idempotent et sans persistance de PII."""
     acquired = acquire_verification_for_processing(verification_id)
     if acquired is None:
         return ProcessingOutcome(status="skipped")
 
+    engine_result: EngineProcessingResult | None = None
     try:
-        front_bytes, back_bytes = load_verification_document_pair(acquired)
+        docs = load_verification_document_pair(acquired)
         active_engine = engine or get_document_processing_engine()
         engine_result = active_engine.process_document(
-            front_bytes,
-            back_bytes,
+            docs.front_bytes,
+            docs.back_bytes,
             document_type=acquired.document_type,
             country=acquired.country,
+            front_content_type=docs.front_content_type,
+            back_content_type=docs.back_content_type,
         )
-        # En Phase 4, le résultat simulé n'est ni persisté, ni loggé, ni mis en cache.
-        _validate_engine_result_without_persisting(engine_result)
-        del engine_result
+        evaluation = _evaluate_engine_result(acquired, engine_result)
     except PermanentProcessingError as exc:
         failed = mark_verification_failed(
             acquired.verification_id,
@@ -419,7 +577,7 @@ def run_verification_processing(
         )
         return _handle_transient_failure(acquired, error_code=exc.code)
     except Exception as exc:
-        # Ne jamais logger le message d'exception brut pour éviter toute fuite de chemin/PII.
+        # Ne jamais logger le message d'exception brut ni de variable locale sensible.
         logger.error(
             "Erreur inattendue (%s) lors du traitement pour verification_id=%s attempt=%s.",
             type(exc).__name__,
@@ -427,10 +585,17 @@ def run_verification_processing(
             acquired.attempt,
         )
         return _handle_transient_failure(acquired, error_code=ERROR_PROCESSING_ENGINE_ERROR)
+    finally:
+        # Aucune valeur extraite n'est conservée en mémoire après évaluation.
+        engine_result = None
 
     completed = mark_verification_completed(
         acquired.verification_id,
         expected_attempt=acquired.attempt,
+        comparison_result=evaluation.comparison_result,
+        field_verdicts=evaluation.field_verdicts,
+        engine_metadata=evaluation.engine_metadata,
+        verdict_counts=evaluation.verdict_counts,
     )
     if not completed:
         return ProcessingOutcome(status="skipped", attempt=acquired.attempt)
@@ -448,9 +613,9 @@ def enqueue_verification_processing(verification_id: uuid.UUID) -> bool:
         )
         return True
     except Exception as exc:
-        # La vérification est déjà en base en pending ; le rattrapage Beat la reprendra.
+        # L'erreur broker ne fait jamais échouer le POST : le rattrapage Beat reprendra la main.
         logger.error(
-            "Échec de mise en file Celery (%s) pour verification_id=%s.",
+            "Échec d'enfilement Celery (%s) pour verification_id=%s ; reprise via rattrapage.",
             type(exc).__name__,
             verification_id,
         )

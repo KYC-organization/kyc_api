@@ -1,21 +1,61 @@
-"""Contrat du moteur documentaire et moteur simulé déterministe (Phase 4)."""
+"""Interface stable, validateurs de contrat et registre du moteur documentaire."""
 
 from apps.verifications.engine.base import (
+    ENGINE_CONTRACT_VERSION,
+    ENGINE_METADATA_ALLOWED_KEYS,
+    ERROR_ENGINE_CONTRACT_MISMATCH,
+    SUPPORTED_ENGINE_CONTRACT_VERSIONS,
     DocumentProcessingEngine,
     EngineConfigurationError,
+    EngineFieldValue,
+    EngineMRZBlock,
+    EngineMRZChecksums,
     EngineProcessingResult,
     PermanentProcessingError,
     TransientProcessingError,
+    build_safe_engine_metadata,
+    validate_engine_metadata_whitelist,
+    validate_engine_result_contract,
 )
 from apps.verifications.engine.registry import get_document_processing_engine
-from apps.verifications.engine.simulated import SimulatedDocumentEngine
+from apps.verifications.engine.simulated import (
+    SCENARIO_DATE_MISMATCH,
+    SCENARIO_DOCUMENT_NUMBER_MISMATCH,
+    SCENARIO_FRONT_MRZ_DISAGREEMENT,
+    SCENARIO_MISSING_ACCENT,
+    SCENARIO_PERFECT,
+    SCENARIO_UNREADABLE_FIELD,
+    SIMULATED_SCENARIOS,
+    SYNTHETIC_CNI_DECLARED_DATA,
+    SimulatedDocumentEngine,
+    build_valid_td1_mrz_lines,
+)
 
 __all__ = [
     "DocumentProcessingEngine",
+    "ENGINE_CONTRACT_VERSION",
+    "ENGINE_METADATA_ALLOWED_KEYS",
+    "ERROR_ENGINE_CONTRACT_MISMATCH",
     "EngineConfigurationError",
+    "EngineFieldValue",
+    "EngineMRZBlock",
+    "EngineMRZChecksums",
     "EngineProcessingResult",
     "PermanentProcessingError",
+    "SCENARIO_DATE_MISMATCH",
+    "SCENARIO_DOCUMENT_NUMBER_MISMATCH",
+    "SCENARIO_FRONT_MRZ_DISAGREEMENT",
+    "SCENARIO_MISSING_ACCENT",
+    "SCENARIO_PERFECT",
+    "SCENARIO_UNREADABLE_FIELD",
+    "SIMULATED_SCENARIOS",
+    "SUPPORTED_ENGINE_CONTRACT_VERSIONS",
+    "SYNTHETIC_CNI_DECLARED_DATA",
     "SimulatedDocumentEngine",
     "TransientProcessingError",
+    "build_safe_engine_metadata",
+    "build_valid_td1_mrz_lines",
     "get_document_processing_engine",
+    "validate_engine_metadata_whitelist",
+    "validate_engine_result_contract",
 ]

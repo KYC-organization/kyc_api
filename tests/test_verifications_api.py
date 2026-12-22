@@ -530,7 +530,7 @@ def test_post_verifications_rejects_mode_verification_as_not_available(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """mode=verification renvoie 400 MODE_NOT_AVAILABLE sans aucun stockage ni ligne en base."""
+    """mode=verification sans declared_data renvoie 400 sans écrire sur disque."""
     client = APIClient()
     company, _, raw_key, _ = _create_company_and_key("post-mode-na")
 
@@ -560,7 +560,7 @@ def test_post_verifications_rejects_mode_verification_as_not_available(
             **_auth_headers(raw_key),
         )
         assert resp.status_code == 400
-        assert resp.json()["code"] == "MODE_NOT_AVAILABLE"
+        assert resp.json()["code"] == "MISSING_REQUIRED_DECLARED_FIELDS"
         assert write_called["count"] == 0
         assert _list_files_under(tmp_path) == []
         assert Verification.objects.filter(company=company).count() == 0
@@ -568,7 +568,7 @@ def test_post_verifications_rejects_mode_verification_as_not_available(
         assert AuditLog.objects.filter(
             company_id=company.id,
             action=AuditAction.VERIFICATION_REJECTED,
-            metadata__reason="MODE_NOT_AVAILABLE",
+            metadata__reason="MISSING_REQUIRED_DECLARED_FIELDS",
         ).exists()
 
 
@@ -576,7 +576,7 @@ def test_post_verifications_rejects_mode_verification_as_not_available(
 def test_post_verifications_rejects_selfie_unknown_fields_and_invalid_content_type(
     tmp_path: Path,
 ) -> None:
-    """Champs inconnus (selfie, face, photo, company_id, declared_data...) et JSON sont rejetés."""
+    """Champs inconnus (selfie, face, photo, company_id...), declared_data en extraction et JSON."""
     client = APIClient()
     company, _, raw_key, _ = _create_company_and_key("post-unknown")
 
@@ -595,7 +595,6 @@ def test_post_verifications_rejects_selfie_unknown_fields_and_invalid_content_ty
             {"company_id": str(uuid.uuid4())},
             {"environment": "live"},
             {"status": "completed"},
-            {"declared_data": '{"last_name":"KOFFI"}'},
         ):
             resp = client.post(
                 "/api/v1/verifications",
@@ -610,6 +609,21 @@ def test_post_verifications_rejects_selfie_unknown_fields_and_invalid_content_ty
             )
             assert resp.status_code == 400
             assert resp.json()["code"] == "UNKNOWN_FIELDS"
+
+        # En mode extraction, declared_data est refusé (400 DECLARED_DATA_NOT_ALLOWED).
+        resp_decl = client.post(
+            "/api/v1/verifications",
+            data={
+                "mode": VerificationMode.EXTRACTION,
+                "front": _make_uploaded_image("front.png"),
+                "back": _make_uploaded_image("back.png"),
+                "declared_data": '{"last_name":"EXEMPLETEST"}',
+            },
+            format="multipart",
+            **_auth_headers(raw_key),
+        )
+        assert resp_decl.status_code == 400
+        assert resp_decl.json()["code"] == "DECLARED_DATA_NOT_ALLOWED"
 
         # Content-Type JSON refusé (415).
         resp_json = client.post(
@@ -630,7 +644,7 @@ def test_post_verifications_rejects_selfie_unknown_fields_and_invalid_content_ty
                 action=AuditAction.VERIFICATION_REJECTED,
                 metadata__reason="UNKNOWN_FIELDS",
             ).count()
-            == 9
+            == 8
         )
 
 
@@ -1113,7 +1127,7 @@ def test_per_api_key_throttling_and_openapi_schema(
     assert "/api/v1/verifications" in schema["paths"]
     assert "/api/v1/verifications/{verification_id}" in schema["paths"]
 
-    # Vérifie que POST /api/v1/verifications requiert front, back et mode=extraction uniquement.
+    # Vérifie que POST /api/v1/verifications requiert front, back et expose extraction/verification.
     post_req = schema["paths"]["/api/v1/verifications"]["post"]["requestBody"]
     multipart_schema = post_req["content"]["multipart/form-data"]["schema"]
     if "$ref" in multipart_schema:
@@ -1121,6 +1135,7 @@ def test_per_api_key_throttling_and_openapi_schema(
         multipart_schema = schema["components"]["schemas"][ref_name]
     assert set(multipart_schema["required"]) >= {"mode", "front", "back"}
     assert "selfie" not in multipart_schema["properties"]
+    assert "declared_data" in multipart_schema["properties"]
     mode_prop = multipart_schema["properties"]["mode"]
     if "$ref" in mode_prop:
         mode_ref = mode_prop["$ref"].rsplit("/", 1)[-1]
@@ -1128,7 +1143,7 @@ def test_per_api_key_throttling_and_openapi_schema(
     elif "allOf" in mode_prop and "$ref" in mode_prop["allOf"][0]:
         mode_ref = mode_prop["allOf"][0]["$ref"].rsplit("/", 1)[-1]
         mode_prop = schema["components"]["schemas"][mode_ref]
-    assert mode_prop["enum"] == ["extraction"]
+    assert mode_prop["enum"] == ["extraction", "verification"]
 
     spectacular_warnings = "\n".join(record.getMessage() for record in caplog.records)
     assert "ApiKeyAuthentication" not in spectacular_warnings
