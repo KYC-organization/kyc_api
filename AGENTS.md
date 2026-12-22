@@ -46,6 +46,7 @@ Tu es l'assistant principal de développement de SikaID. Tu dois aider à constr
 - Exécuter les tests concernés après chaque changement, puis la suite complète avant livraison.
 - Ne pas masquer un test échoué ; expliquer la cause et le statut.
 - Ne pas déclarer une phase terminée si les tests ne passent pas.
+- Mettre à jour `docs/postman/` (`sikaid.postman_collection.json`, `sikaid.local.postman_environment.json` et `README.md`) à chaque phase qui ajoute ou modifie des endpoints, sans jamais y inclure de secret ni de donnée réelle.
 
 ## Git — obligations
 - Vérifier `git status` et la branche avant chaque tâche.

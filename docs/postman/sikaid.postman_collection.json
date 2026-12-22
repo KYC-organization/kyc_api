@@ -1,0 +1,3670 @@
+{
+  "info": {
+    "_postman_id": "a9d6f4c1-2e5b-4a8e-9c1d-5b8a2f7e2001",
+    "name": "SikaID API (v1)",
+    "description": "Collection Postman v2.1 de l'API SikaID classée dans l'ordre du parcours. Toutes les routes sont sans slash final. Surface Dashboard/Interne : session + MFA + X-CSRFToken. Surface B2B : Authorization: Api-Key {{api_key}} sans cookie. Aucune donnée personnelle réelle ni aucun secret ne figure dans cette collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Santé",
+      "description": "Contrôle de vivacité de l'API SikaID et de la connexion PostgreSQL.",
+      "item": [
+        {
+          "name": "GET Santé API et base de données",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Forme de la réponse de santé valide', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('status', 'ok');",
+                  "    pm.expect(data).to.have.property('service', 'sikaid-api');",
+                  "    pm.expect(data).to.have.nested.property('checks.database', 'ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ]
+            },
+            "description": "Vérifie que l'API et PostgreSQL répondent sans exposer de secret."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02. Auth",
+      "description": "Parcours complet d'authentification Dashboard/Interne par session Django, cookie CSRF (X-CSRFToken) et MFA TOTP.",
+      "item": [
+        {
+          "name": "GET Initialiser le jeton CSRF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Jeton CSRF retourné et enregistré', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.csrfToken).to.be.a('string').and.not.empty;",
+                  "    const token = pm.cookies.get('csrftoken') || data.csrfToken;",
+                  "    pm.environment.set('csrf_token', token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/csrf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": "Pose le cookie csrftoken et stocke sa valeur dans {{csrf_token}}."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Inscription utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 202 Accepted', function () {",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "pm.test('Réponse générique anti-énumération', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('detail').that.is.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Crée un compte utilisateur factice (réponse anti-énumération 202). Renseigner {{user_password}} localement dans l'environnement Postman.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_email}}\",\n  \"password\": \"{{user_password}}\",\n  \"first_name\": \"Prénom Démo\",\n  \"last_name\": \"Nom Démo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Vérifier l'adresse email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Confirmation de vérification retournée', function () {",
+                  "    pm.expect(pm.response.json()).to.have.property('detail');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/verify-email",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "verify-email"
+              ]
+            },
+            "description": "Consomme le jeton à usage unique (24 h) récupéré localement et stocké dans {{email_verification_token}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{email_verification_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Connexion (session ou pré-auth MFA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('next_step valide retourné', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.next_step).to.be.oneOf([",
+                  "        'authenticated',",
+                  "        'mfa_verification_required',",
+                  "        'mfa_enrollment_required'",
+                  "    ]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authentifie l'utilisateur avec X-CSRFToken. Retourne next_step : authenticated, mfa_enrollment_required ou mfa_verification_required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_email}}\",\n  \"password\": \"{{user_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST MFA — Démarrer l'enrôlement TOTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Secret TOTP et URI otpauth retournés', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.secret).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.provisioning_uri).to.include('otpauth://totp/');",
+                  "    pm.expect(data.issuer).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('totp_secret', data.secret);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/mfa/enroll",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "mfa",
+                "enroll"
+              ]
+            },
+            "description": "Génère un secret TOTP en attente (session active ou cookie pré-auth). Enregistre le secret dans {{totp_secret}} pour configurer l'authentificateur."
+          },
+          "response": []
+        },
+        {
+          "name": "POST MFA — Confirmer l'enrôlement TOTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Session authentifiée et codes de secours reçus', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.next_step).to.eql('authenticated');",
+                  "    pm.expect(data.recovery_codes).to.be.an('array').with.lengthOf(10);",
+                  "    pm.environment.set('recovery_code', data.recovery_codes[0]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/mfa/confirm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "mfa",
+                "confirm"
+              ]
+            },
+            "description": "Valide le premier code TOTP ({{totp_code}}), active la MFA et émet 10 codes de récupération uniques (le premier est stocké dans {{recovery_code}}).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{totp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST MFA — Vérifier un code TOTP (pré-auth)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Session ouverte après vérification MFA', function () {",
+                  "    pm.expect(pm.response.json().next_step).to.eql('authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/mfa/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "mfa",
+                "verify"
+              ]
+            },
+            "description": "Finalise un challenge pré-auth mfa_verification_required avec un code TOTP ({\"code\": \"{{totp_code}}\"}) ou un code de secours ({\"recovery_code\": \"{{recovery_code}}\"}).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{totp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST MFA — Désactiver la MFA volontaire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/mfa/disable",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "mfa",
+                "disable"
+              ]
+            },
+            "description": "Désactive la MFA uniquement si aucune obligation MFA ne s'applique (exige le mot de passe courant et un facteur MFA valide).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{user_password}}\",\n  \"code\": \"{{totp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Demande de réinitialisation mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 202 Accepted', function () {",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "pm.test('Réponse générique retournée', function () {",
+                  "    pm.expect(pm.response.json()).to.have.property('detail');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/password-reset/request",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "password-reset",
+                "request"
+              ]
+            },
+            "description": "Déclenche l'envoi d'un jeton de réinitialisation (anti-énumération).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{user_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Confirmation réinitialisation mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Confirmation de réinitialisation reçue', function () {",
+                  "    pm.expect(pm.response.json()).to.have.property('detail');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/password-reset/confirm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "password-reset",
+                "confirm"
+              ]
+            },
+            "description": "Définit le nouveau mot de passe à l'aide de {{password_reset_token}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{password_reset_token}}\",\n  \"new_password\": \"{{user_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Déconnexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Déconnexion idempotente protégée CSRF (vide session et pré-auth)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03. Onboarding",
+      "description": "Dépôt d'un dossier d'onboarding entreprise par un utilisateur authentifié (crée l'entreprise en pending_validation et capture company_id / application_id).",
+      "item": [
+        {
+          "name": "POST Créer un dossier d'onboarding entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Identifiants company_id et application_id enregistrés', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.company_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.application_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.status).to.eql('pending_validation');",
+                  "    pm.expect(data).to.have.property('next_step');",
+                  "    pm.environment.set('company_id', data.company_id);",
+                  "    pm.environment.set('application_id', data.application_id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/onboarding/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "onboarding",
+                "applications"
+              ]
+            },
+            "description": "Crée l'entreprise fictive en statut pending_validation, les 4 rôles système et le dossier d'onboarding. Déclenche le MFA obligatoire si non encore actif.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_name\": \"Entreprise Demo SikaID\",\n  \"country_code\": \"TG\",\n  \"legal_name\": \"Entreprise Demo SikaID SARL\",\n  \"registration_number\": \"TG-DEMO-0000-0001\",\n  \"tax_id\": \"NIF-DEMO-000001\",\n  \"registered_address\": \"10 Avenue Exemple, Ville-Démo\",\n  \"business_sector\": \"Services numériques de démonstration\",\n  \"contact_email\": \"{{user_email}}\",\n  \"contact_phone\": \"+22890000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04. Entreprise",
+      "description": "Gestion tenant (profil, équipe, rôles personnalisés, invitations et gouvernance) via session Django + MFA + X-CSRFToken.",
+      "item": [
+        {
+          "name": "GET Profil de l'entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Profil entreprise complet', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(pm.environment.get('company_id'));",
+                  "    pm.expect(data).to.have.property('name');",
+                  "    pm.expect(data).to.have.property('slug');",
+                  "    pm.expect(data).to.have.property('status');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}"
+              ]
+            },
+            "description": "Consulte les métadonnées en lecture seule de l'entreprise courante."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister les rôles de l'entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste des rôles avec permissions', function () {",
+                  "    const roles = pm.response.json();",
+                  "    pm.expect(roles).to.be.an('array').and.not.empty;",
+                  "    pm.expect(roles[0]).to.have.property('permissions');",
+                  "    const target = roles.find(r => r.code === 'viewer') || roles[0];",
+                  "    if (target) { pm.environment.set('role_id', target.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/roles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "roles"
+              ]
+            },
+            "description": "Liste les rôles système et personnalisés. Stocke l'id du rôle système viewer (ou developer) dans {{role_id}} pour les invitations."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Créer un rôle personnalisé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Rôle personnalisé créé et stocké', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.is_system).to.eql(false);",
+                  "    pm.environment.set('custom_role_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/roles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "roles"
+              ]
+            },
+            "description": "Crée un rôle personnalisé (respectant la règle de non-escalade).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Auditeur Démo\",\n  \"description\": \"Rôle personnalisé en lecture seule pour démonstration.\",\n  \"permissions\": [\n    \"company.read\",\n    \"members.read\",\n    \"roles.read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Modifier un rôle personnalisé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Permissions mises à jour', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.permissions).to.include('company.read');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/roles/{{custom_role_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "roles",
+                "{{custom_role_id}}"
+              ]
+            },
+            "description": "Met à jour la description ou les permissions du rôle personnalisé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Rôle personnalisé mis à jour (démonstration).\",\n  \"permissions\": [\n    \"company.read\",\n    \"members.read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Supprimer un rôle personnalisé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/roles/{{custom_role_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "roles",
+                "{{custom_role_id}}"
+              ]
+            },
+            "description": "Supprime le rôle personnalisé inutilisé."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister les membres de l'équipe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste des membres valide', function () {",
+                  "    const members = pm.response.json();",
+                  "    pm.expect(members).to.be.an('array').and.not.empty;",
+                  "    const nonOwner = members.find(m => m.role_code !== 'owner');",
+                  "    if (nonOwner) { pm.environment.set('membership_id', nonOwner.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/members",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "members"
+              ]
+            },
+            "description": "Liste les adhésions de l'entreprise et stocke un {{membership_id}}."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Modifier le rôle d'un membre",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Nouveau rôle appliqué au membre', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.role_id).to.eql(pm.environment.get('role_id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/members/{{membership_id}}/role",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "members",
+                "{{membership_id}}",
+                "role"
+              ]
+            },
+            "description": "Change le rôle du membre ciblé par {{membership_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"{{role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Retirer un membre de l'entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Adhésion passée à removed', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('removed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/members/{{membership_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "members",
+                "{{membership_id}}"
+              ]
+            },
+            "description": "Retire un membre non dernier Owner (passe l'adhésion au statut removed).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Retrait de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister les invitations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Aucune fuite de jeton d\\'invitation', function () {",
+                  "    const list = pm.response.json();",
+                  "    pm.expect(list).to.be.an('array');",
+                  "    list.forEach(inv => {",
+                  "        pm.expect(inv).to.not.have.property('token_hash');",
+                  "        pm.expect(inv).to.not.have.property('raw_token');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/invitations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "invitations"
+              ]
+            },
+            "description": "Liste les invitations sans jamais exposer token_hash ni raw_token."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Inviter un collaborateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Invitation créée sans exposer de secret', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('pending');",
+                  "    pm.expect(data).to.not.have.property('token_hash');",
+                  "    pm.environment.set('invitation_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/invitations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "invitations"
+              ]
+            },
+            "description": "Crée une invitation pour {{invited_email}} et stocke {{invitation_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{invited_email}}\",\n  \"role_id\": \"{{role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Révoquer une invitation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Invitation révoquée', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('revoked');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/invitations/{{invitation_id}}/revoke",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "invitations",
+                "{{invitation_id}}",
+                "revoke"
+              ]
+            },
+            "description": "Révoque l'invitation en attente identifiée par {{invitation_id}}."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Accepter une invitation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Adhésion créée ou réactivée', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('company_id');",
+                  "    pm.expect(data).to.have.property('membership_id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/invitations/accept",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invitations",
+                "accept"
+              ]
+            },
+            "description": "Accepte une invitation (exécuté par le compte invité authentifié) à l'aide du jeton {{invitation_token}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitation_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Transférer la propriété (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Transfert de propriété confirmé', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('new_owner_membership_id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/transfer-ownership",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "transfer-ownership"
+              ]
+            },
+            "description": "Transfère le rôle Owner au membre actif {{membership_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_membership_id\": \"{{membership_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Fermer définitivement l'entreprise (irréversible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Entreprise fermée définitivement', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('closed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/close",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "close"
+              ]
+            },
+            "description": "Action irréversible : ferme l'entreprise et révoque membres, invitations et clés API. À n'exécuter qu'en fin de test sur une entreprise dédiée."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05. Clés API",
+      "description": "Gestion des clés API B2B côté Dashboard (session + MFA + CSRF) et contrôle d'identité de clé B2B (/api/v1/api-keys/me sans cookie).",
+      "item": [
+        {
+          "name": "GET Lister les clés API de l'entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Aucun secret de clé exposé dans la liste', function () {",
+                  "    const keys = pm.response.json();",
+                  "    pm.expect(keys).to.be.an('array');",
+                  "    keys.forEach(k => {",
+                  "        pm.expect(k).to.not.have.property('raw_key');",
+                  "        pm.expect(k).to.not.have.property('key_hash');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/api-keys",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "api-keys"
+              ]
+            },
+            "description": "Liste les métadonnées sûres des clés API (jamais raw_key ni key_hash)."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Créer une clé API B2B (capture raw_key unique)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('raw_key retournée une fois et enregistrée', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.raw_key).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.scopes).to.include('verifications:create');",
+                  "    pm.expect(data.scopes).to.include('verifications:read');",
+                  "    pm.environment.set('api_key', data.raw_key);",
+                  "    pm.environment.set('api_key_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/api-keys",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "api-keys"
+              ]
+            },
+            "description": "Crée une clé API sandbox avec les scopes B2B complets. La clé brute (raw_key) n'est retournée qu'une seule fois : le script la stocke automatiquement dans {{api_key}} et son identifiant dans {{api_key_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cle Sandbox Demo\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\",\n    \"verifications:create\",\n    \"verifications:read\"\n  ],\n  \"ttl_days\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Vérifier ma clé API B2B (/api-keys/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Métadonnées sûres de la clé B2B', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('prefix');",
+                  "    pm.expect(data).to.have.property('environment');",
+                  "    pm.expect(data).to.have.property('company_id');",
+                  "    pm.expect(data.scopes).to.be.an('array');",
+                  "    pm.expect(data).to.not.have.property('raw_key');",
+                  "    pm.expect(data).to.not.have.property('key_hash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/api-keys/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "api-keys",
+                "me"
+              ]
+            },
+            "description": "Surface API B2B pure : en-tête Authorization: Api-Key {{api_key}} uniquement, sans cookie de session ni CSRF (disableCookies: true)."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "POST Rotation d'une clé API (met à jour {{api_key}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Nouvelle clé brute capturée après rotation', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.raw_key).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.rotated_from_id).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('api_key', data.raw_key);",
+                  "    pm.environment.set('api_key_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/api-keys/{{api_key_id}}/rotate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "api-keys",
+                "{{api_key_id}}",
+                "rotate"
+              ]
+            },
+            "description": "Effectue la rotation de {{api_key_id}} avec période de grâce de 24 h. Stocke automatiquement la nouvelle raw_key dans {{api_key}} et le nouvel id dans {{api_key_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"grace_period_hours\": 24,\n  \"new_ttl_days\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Révoquer une clé API",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Clé API passée au statut revoked', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('revoked');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/api-keys/{{api_key_id}}/revoke",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "api-keys",
+                "{{api_key_id}}",
+                "revoke"
+              ]
+            },
+            "description": "Révoque définitivement {{api_key_id}}. Attention : après révocation, recréez une clé active avant d'exécuter le dossier 06. Vérifications B2B."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06. Vérifications B2B",
+      "description": "Surface API B2B pure : en-tête Authorization: Api-Key {{api_key}}, aucun cookie (disableCookies: true), aucun CSRF. Sélectionnez deux images factices locales (voir docs/postman/README.md) dans les champs front et back.",
+      "item": [
+        {
+          "name": "POST Soumettre une vérification (mode=extraction)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Dossier créé en pending sans verdicts ni chemins privés', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('pending');",
+                  "    pm.expect(data.mode).to.eql('extraction');",
+                  "    pm.expect(data.comparison_result).to.eql(null);",
+                  "    pm.expect(data.field_verdicts).to.eql(null);",
+                  "    pm.expect(data.documents).to.be.an('array').with.lengthOf(2);",
+                  "    data.documents.forEach(doc => {",
+                  "        pm.expect(doc).to.not.have.property('storage_key');",
+                  "        pm.expect(doc).to.not.have.property('sha256');",
+                  "    });",
+                  "    pm.environment.set('extraction_verification_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "mode",
+                  "value": "extraction",
+                  "type": "text"
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "type": "text"
+                },
+                {
+                  "key": "country",
+                  "value": "TG",
+                  "type": "text"
+                },
+                {
+                  "key": "external_reference",
+                  "value": "demo-extract-001",
+                  "type": "text"
+                },
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "back",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/verifications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verifications"
+              ]
+            },
+            "description": "Soumet recto + verso factices en mode extraction (sans declared_data). Retourne 201 en statut pending et enregistre {{extraction_verification_id}}."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Soumettre une vérification (mode=verification, données fictives)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Dossier en pending et aucune donnée personnelle reflétée', function () {",
+                  "    const raw = pm.response.text();",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('pending');",
+                  "    pm.expect(data.mode).to.eql('verification');",
+                  "    pm.expect(data.comparison_result).to.eql(null);",
+                  "    pm.expect(data.field_verdicts).to.eql(null);",
+                  "    pm.expect(raw).to.not.include('EXÉMPLETEST');",
+                  "    pm.expect(raw).to.not.include('0000-111-2222');",
+                  "    pm.expect(raw).to.not.include('declared_data');",
+                  "    pm.environment.set('verification_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "mode",
+                  "value": "verification",
+                  "type": "text"
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "type": "text"
+                },
+                {
+                  "key": "country",
+                  "value": "TG",
+                  "type": "text"
+                },
+                {
+                  "key": "external_reference",
+                  "value": "demo-verif-001",
+                  "type": "text"
+                },
+                {
+                  "key": "declared_data",
+                  "value": "{\"last_name\": \"EXÉMPLETEST\", \"first_names\": \"Prénom Démo-Un\", \"date_of_birth\": \"1990-01-01\", \"document_number\": \"0000-111-2222\", \"expiry_date\": \"2030-01-01\", \"sex\": \"M\", \"place_of_birth\": \"Ville-Démo\"}",
+                  "type": "text"
+                },
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "back",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/verifications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verifications"
+              ]
+            },
+            "description": "Soumet recto + verso factices et declared_data 100 % FICTIF (aligné sur le scénario simulé perfect). Retourne 201 avec status=pending puis Celery traite le dossier en arrière-plan. Enregistre {{verification_id}}."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Détail vérification (mode=verification, après 2-3 s)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Traitement terminé (completed) — relancer après 2-3 s si encore pending', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('completed');",
+                  "});",
+                  "pm.test('Verdicts présents sans aucune valeur extraite ni donnée déclarée', function () {",
+                  "    const raw = pm.response.text();",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.comparison_result).to.be.oneOf(['match', 'mismatch', 'inconclusive']);",
+                  "    pm.expect(data.field_verdicts).to.be.an('object');",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number'].forEach(field => {",
+                  "        const entry = data.field_verdicts[field];",
+                  "        pm.expect(entry, 'Champ requis manquant : ' + field).to.be.an('object');",
+                  "        pm.expect(entry.status).to.be.oneOf(['match', 'mismatch', 'inconclusive', 'not_provided']);",
+                  "        pm.expect(entry).to.have.property('reason');",
+                  "        pm.expect(entry).to.have.property('required', true);",
+                  "        pm.expect(entry).to.not.have.property('value');",
+                  "        pm.expect(entry).to.not.have.property('extracted_value');",
+                  "        pm.expect(entry).to.not.have.property('declared_value');",
+                  "    });",
+                  "    // Aucune fuite de valeur extraite ou déclarée dans la réponse JSON.",
+                  "    ['EXÉMPLETEST', 'EXEMPLETEST', '0000-111-2222', 'TG0000001', 'extracted_value', 'declared_data'].forEach(forbidden => {",
+                  "        pm.expect(raw).to.not.include(forbidden);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/verifications/{{verification_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verifications",
+                "{{verification_id}}"
+              ]
+            },
+            "description": "À exécuter quelques secondes après le POST mode=verification. Vérifie status=completed, comparison_result, field_verdicts et l'absence totale de toute valeur extraite ou donnée déclarée. Note : match indique une concordance textuelle uniquement."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "GET Détail vérification (mode=extraction)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Mode extraction : verdicts strictement null et zéro valeur extraite', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.mode).to.eql('extraction');",
+                  "    pm.expect(data.status).to.be.oneOf(['pending', 'processing', 'completed', 'failed']);",
+                  "    pm.expect(data.comparison_result).to.eql(null);",
+                  "    pm.expect(data.field_verdicts).to.eql(null);",
+                  "    pm.expect(pm.response.text()).to.not.include('extracted_value');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/verifications/{{extraction_verification_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verifications",
+                "{{extraction_verification_id}}"
+              ]
+            },
+            "description": "Vérifie qu'en mode extraction, comparison_result et field_verdicts restent null."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "GET Lister les vérifications (paginé)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Structure paginée conforme et sans chemin privé', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('count').that.is.a('number');",
+                  "    pm.expect(data).to.have.property('results').that.is.an('array');",
+                  "    pm.expect(pm.response.text()).to.not.include('storage_key');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/verifications?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verifications"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "external_reference",
+                  "value": "demo-verif-001",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Liste paginée cloisonnée strictement par (company, environment) de la clé API. Activez les paramètres optionnels status ou external_reference au besoin."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Validation des rejets attendus sur POST /api/v1/verifications (400 structuré sans jamais renvoyer de valeur déclarée ni créer de dossier).",
+          "item": [
+            {
+              "name": "Erreur 400 — Un seul fichier (verso manquant)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code erreur MISSING_DOCUMENT', function () {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.eql('MISSING_DOCUMENT');",
+                      "    pm.expect(data).to.have.property('detail');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "mode",
+                      "value": "extraction",
+                      "type": "text"
+                    },
+                    {
+                      "key": "front",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/verifications",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "verifications"
+                  ]
+                },
+                "description": "Envoie uniquement le recto sans verso : doit retourner 400 MISSING_DOCUMENT."
+              },
+              "response": []
+            },
+            {
+              "name": "Erreur 400 — Champ selfie interdit",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code erreur UNKNOWN_FIELDS', function () {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.eql('UNKNOWN_FIELDS');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "mode",
+                      "value": "extraction",
+                      "type": "text"
+                    },
+                    {
+                      "key": "front",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "back",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "selfie",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/verifications",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "verifications"
+                  ]
+                },
+                "description": "Ajoute un champ biométrique selfie : doit retourner 400 UNKNOWN_FIELDS."
+              },
+              "response": []
+            },
+            {
+              "name": "Erreur 400 — Mode inconnu",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code erreur INVALID_MODE', function () {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.eql('INVALID_MODE');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "mode",
+                      "value": "biometric",
+                      "type": "text"
+                    },
+                    {
+                      "key": "front",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "back",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/verifications",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "verifications"
+                  ]
+                },
+                "description": "Envoie un mode non supporté : doit retourner 400 INVALID_MODE."
+              },
+              "response": []
+            },
+            {
+              "name": "Erreur 400 — declared_data incomplet (sans écho des valeurs)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code MISSING_REQUIRED_DECLARED_FIELDS sans fuite de valeur', function () {",
+                      "    const raw = pm.response.text();",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.eql('MISSING_REQUIRED_DECLARED_FIELDS');",
+                      "    pm.expect(data.detail).to.include('document_number');",
+                      "    pm.expect(raw).to.not.include('DEMO-SANS-ECHO-9999');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "mode",
+                      "value": "verification",
+                      "type": "text"
+                    },
+                    {
+                      "key": "declared_data",
+                      "value": "{\"last_name\": \"DEMO-SANS-ECHO-9999\", \"first_names\": \"Prénom Démo-Un\", \"date_of_birth\": \"1990-01-01\"}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "front",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "back",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/verifications",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "verifications"
+                  ]
+                },
+                "description": "Mode verification sans le champ obligatoire document_number : doit retourner 400 MISSING_REQUIRED_DECLARED_FIELDS en citant le nom du champ manquant mais jamais aucune valeur soumise."
+              },
+              "response": []
+            },
+            {
+              "name": "Erreur 400 — declared_data refusé en mode extraction",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code DECLARED_DATA_NOT_ALLOWED sans fuite de valeur', function () {",
+                      "    const raw = pm.response.text();",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.eql('DECLARED_DATA_NOT_ALLOWED');",
+                      "    pm.expect(raw).to.not.include('EXÉMPLETEST');",
+                      "    pm.expect(raw).to.not.include('0000-111-2222');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              },
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "mode",
+                      "value": "extraction",
+                      "type": "text"
+                    },
+                    {
+                      "key": "declared_data",
+                      "value": "{\"last_name\": \"EXÉMPLETEST\", \"first_names\": \"Prénom Démo-Un\", \"date_of_birth\": \"1990-01-01\", \"document_number\": \"0000-111-2222\", \"expiry_date\": \"2030-01-01\", \"sex\": \"M\", \"place_of_birth\": \"Ville-Démo\"}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "front",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "back",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/v1/verifications",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "verifications"
+                  ]
+                },
+                "description": "Envoie declared_data avec mode=extraction : doit retourner 400 DECLARED_DATA_NOT_ALLOWED."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. Interne",
+      "description": "Surface d'administration interne SikaID (/api/v1/internal/...). Exige un compte staff interne authentifié par session Django + MFA + X-CSRFToken.",
+      "item": [
+        {
+          "name": "GET Lister le staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste staff dans results', function () {",
+                  "    pm.expect(pm.response.json().results).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff"
+              ]
+            },
+            "description": "Liste les affectations de rôles internes (permission internal.staff.manage)."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Attribuer un rôle staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Affectation interne active créée', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('active');",
+                  "    pm.expect(data.role_code).to.eql('internal_reviewer');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff/assign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff",
+                "assign"
+              ]
+            },
+            "description": "Attribue un rôle interne (ex. internal_reviewer) à {{staff_user_id}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{staff_user_id}}\",\n  \"role_code\": \"internal_reviewer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Changer le rôle d'un staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Rôle interne mis à jour', function () {",
+                  "    pm.expect(pm.response.json().role_code).to.eql('internal_ops');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff/{{staff_user_id}}/change-role",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff",
+                "{{staff_user_id}}",
+                "change-role"
+              ]
+            },
+            "description": "Modifie le rôle interne d'un membre staff actif.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_code\": \"internal_ops\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Suspendre un staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Staff passé au statut suspended', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('suspended');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff/{{staff_user_id}}/suspend",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff",
+                "{{staff_user_id}}",
+                "suspend"
+              ]
+            },
+            "description": "Suspend une affectation interne active avec motif obligatoire.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Suspension temporaire de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Réactiver un staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Staff réactivé', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('active');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff/{{staff_user_id}}/reactivate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff",
+                "{{staff_user_id}}",
+                "reactivate"
+              ]
+            },
+            "description": "Réactive une affectation interne suspendue."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Révoquer un staff interne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Staff révoqué', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('revoked');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/staff/{{staff_user_id}}/revoke",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "staff",
+                "{{staff_user_id}}",
+                "revoke"
+              ]
+            },
+            "description": "Révoque définitivement une affectation interne avec motif obligatoire.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Révocation de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister toutes les entreprises (interne)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste entreprises dans results', function () {",
+                  "    pm.expect(pm.response.json().results).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/companies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "companies"
+              ]
+            },
+            "description": "Liste l'ensemble des entreprises (permission internal.companies.read)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Détail entreprise et dossiers (interne)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Détail entreprise et liste applications retournés', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.applications).to.be.an('array');",
+                  "    if (!pm.environment.get('application_id') && data.applications.length > 0) {",
+                  "        pm.environment.set('application_id', data.applications[0].id);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/companies/{{company_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "companies",
+                "{{company_id}}"
+              ]
+            },
+            "description": "Consulte une entreprise et ses dossiers d'onboarding/production."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Approuver l'onboarding (passage en sandbox)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Onboarding approuvé et entreprise en sandbox', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.application.status).to.eql('approved');",
+                  "    pm.expect(data.company.status).to.eql('sandbox');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/applications/{{application_id}}/approve-onboarding",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "applications",
+                "{{application_id}}",
+                "approve-onboarding"
+              ]
+            },
+            "description": "Valide le dossier d'onboarding {{application_id}} et fait passer l'entreprise de pending_validation à sandbox."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Refuser l'onboarding",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Dossier refusé', function () {",
+                  "    pm.expect(pm.response.json().application.status).to.eql('rejected');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/applications/{{application_id}}/reject-onboarding",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "applications",
+                "{{application_id}}",
+                "reject-onboarding"
+              ]
+            },
+            "description": "Refuse un dossier d'onboarding avec motif obligatoire.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rejection_reason\": \"Pièces justificatives incomplètes (démonstration).\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Approuver le passage en production (active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Production approuvée et entreprise active', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.application.status).to.eql('approved');",
+                  "    pm.expect(data.company.status).to.eql('active');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/applications/{{application_id}}/approve-production",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "applications",
+                "{{application_id}}",
+                "approve-production"
+              ]
+            },
+            "description": "Approuve un dossier de production et fait passer l'entreprise en active (autorisant la création de clés API live)."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Refuser le passage en production",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Dossier production refusé', function () {",
+                  "    pm.expect(pm.response.json().application.status).to.eql('rejected');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/applications/{{application_id}}/reject-production",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "applications",
+                "{{application_id}}",
+                "reject-production"
+              ]
+            },
+            "description": "Refuse un dossier de passage en production avec motif obligatoire.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rejection_reason\": \"Validation production reportée (démonstration).\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Suspendre une entreprise (interne)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Entreprise suspendue', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('suspended');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/companies/{{company_id}}/suspend",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "companies",
+                "{{company_id}}",
+                "suspend"
+              ]
+            },
+            "description": "Suspend une entreprise sandbox ou active avec motif d'audit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Contrôle de conformité en cours (démonstration).\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Réactiver une entreprise (interne)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Entreprise réactivée en sandbox', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('sandbox');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/companies/{{company_id}}/reactivate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "companies",
+                "{{company_id}}",
+                "reactivate"
+              ]
+            },
+            "description": "Réactive une entreprise suspendue vers sandbox ou active.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_status\": \"sandbox\",\n  \"reason\": \"Reprise après vérification (démonstration).\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Fermer une entreprise (interne, irréversible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Entreprise fermée définitivement', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('closed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/internal/companies/{{company_id}}/close",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "internal",
+                "companies",
+                "{{company_id}}",
+                "close"
+              ]
+            },
+            "description": "Ferme définitivement une entreprise côté internal_super_admin."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
