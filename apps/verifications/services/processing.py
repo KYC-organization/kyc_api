@@ -50,15 +50,31 @@ ERROR_PROCESSING_TIMEOUT = "PROCESSING_TIMEOUT"
 ERROR_MAX_ATTEMPTS_EXCEEDED = "PROCESSING_MAX_ATTEMPTS_EXCEEDED"
 ERROR_DECLARED_DATA_UNAVAILABLE = "DECLARED_DATA_UNAVAILABLE"
 
-# Hook enregistré par apps.webhooks.apps.WebhooksConfig.ready() (DAG sans import circulaire).
+# Hook post-commit enregistré par apps.webhooks.apps.WebhooksConfig.ready() (DAG sans cycle).
 VerificationTerminalHook = Callable[[Verification], Any]
 _verification_terminal_hook: VerificationTerminalHook | None = None
+# Hook atomique intra-transactionnel enregistré par apps.usage.apps.UsageConfig.ready().
+_verification_usage_recorder: VerificationTerminalHook | None = None
 
 
 def register_verification_terminal_hook(hook: VerificationTerminalHook | None) -> None:
     """Enregistre le hook post-commit notifié lors d'une transition completed ou failed."""
     global _verification_terminal_hook
     _verification_terminal_hook = hook
+
+
+def register_verification_usage_recorder(recorder: VerificationTerminalHook | None) -> None:
+    """Enregistre le service atomique appelé dans la transaction de transition terminale."""
+    global _verification_usage_recorder
+    _verification_usage_recorder = recorder
+
+
+def invoke_verification_usage_recorder(verification: Verification) -> None:
+    """Enregistre le UsageRecord dans la transaction en cours (toute erreur provoque rollback)."""
+    recorder = _verification_usage_recorder
+    if recorder is None:
+        return
+    recorder(verification)
 
 
 def schedule_verification_terminal_notification(verification: Verification) -> None:
@@ -209,6 +225,7 @@ def acquire_verification_for_processing(
                     "error_code": ERROR_MAX_ATTEMPTS_EXCEEDED,
                 },
             )
+            invoke_verification_usage_recorder(verification)
             schedule_verification_terminal_notification(verification)
             return None
 
@@ -312,6 +329,7 @@ def mark_verification_completed(
             outcome=AuditOutcome.SUCCESS,
             metadata=audit_meta,
         )
+        invoke_verification_usage_recorder(verification)
         schedule_verification_terminal_notification(verification)
         return True
 
@@ -363,6 +381,7 @@ def mark_verification_failed(
             outcome=AuditOutcome.FAILURE,
             metadata={"attempt": expected_attempt, "error_code": normalized_code},
         )
+        invoke_verification_usage_recorder(verification)
         schedule_verification_terminal_notification(verification)
         return True
 
