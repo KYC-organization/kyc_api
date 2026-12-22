@@ -10,6 +10,7 @@ from config.settings.base import (
     SECRET_KEY,
     SPECTACULAR_SETTINGS,
     VERIFICATION_DATA_ENCRYPTION_KEYS,
+    WEBHOOK_SECRET_ENCRYPTION_KEYS,
     env,
 )
 
@@ -34,6 +35,13 @@ if not VERIFICATION_DATA_ENCRYPTION_KEYS:
     }
 
 VERIFICATION_DATA_ACTIVE_KEY_VERSION = env.int("VERIFICATION_DATA_ACTIVE_KEY_VERSION", default=1)
+
+if not WEBHOOK_SECRET_ENCRYPTION_KEYS:
+    WEBHOOK_SECRET_ENCRYPTION_KEYS = {
+        1: base64.urlsafe_b64encode(b"test-only-webhook-key-32-bytes!!").decode("ascii")
+    }
+
+WEBHOOK_SECRET_ACTIVE_KEY_VERSION = env.int("WEBHOOK_SECRET_ACTIVE_KEY_VERSION", default=1)
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 

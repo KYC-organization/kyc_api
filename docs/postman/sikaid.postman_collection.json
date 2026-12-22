@@ -1727,6 +1727,7 @@
                   "    pm.expect(data.id).to.be.a('string').and.not.empty;",
                   "    pm.expect(data.scopes).to.include('verifications:create');",
                   "    pm.expect(data.scopes).to.include('verifications:read');",
+                  "    pm.expect(data.scopes).to.include('webhooks:read');",
                   "    pm.environment.set('api_key', data.raw_key);",
                   "    pm.environment.set('api_key_id', data.id);",
                   "});"
@@ -1769,7 +1770,7 @@
             "description": "Crée une clé API sandbox avec les scopes B2B complets. La clé brute (raw_key) n'est retournée qu'une seule fois : le script la stocke automatiquement dans {{api_key}} et son identifiant dans {{api_key_id}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Cle Sandbox Demo\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\",\n    \"verifications:create\",\n    \"verifications:read\"\n  ],\n  \"ttl_days\": 30\n}",
+              "raw": "{\n  \"name\": \"Cle Sandbox Demo\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\",\n    \"verifications:create\",\n    \"verifications:read\",\n    \"webhooks:read\"\n  ],\n  \"ttl_days\": 30\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3663,6 +3664,902 @@
             "description": "Ferme définitivement une entreprise côté internal_super_admin."
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "08. Webhooks",
+      "description": "Phase 6 — Gestion des endpoints webhook côté Dashboard (session + MFA + CSRF + RBAC) et consultation en lecture seule côté API B2B (Authorization: Api-Key + scope webhooks:read). Le secret signing_secret n'est retourné qu'une seule fois à la création et lors de rotate-secret.",
+      "item": [
+        {
+          "name": "POST Créer un endpoint webhook (capture signing_secret unique)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Cache-Control: no-store présent', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "});",
+                  "pm.test('signing_secret retourné une seule fois et capturé', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.signing_secret).to.be.a('string').and.include('whsec_');",
+                  "    pm.expect(data.secret_prefix).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('webhook_id', data.id);",
+                  "    pm.environment.set('webhook_signing_secret', data.signing_secret);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks"
+              ]
+            },
+            "description": "Crée un endpoint webhook sandbox (permission webhooks.manage : Owner ou Admin). En local dev, renseigner {{webhook_url}} avec une URL publique HTTPS ou activer WEBHOOK_ALLOW_INSECURE_URLS=true uniquement en dev.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"environment\": \"sandbox\",\n  \"url\": \"{{webhook_url}}\",\n  \"description\": \"Endpoint sandbox demo\",\n  \"events\": [\n    \"verification.completed\",\n    \"verification.failed\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister les endpoints webhook (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Réponse paginée sans aucun signing_secret', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    body.results.forEach(ep => {",
+                  "        pm.expect(ep).to.not.have.property('signing_secret');",
+                  "        pm.expect(ep).to.not.have.property('secret_encrypted');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Liste paginée des endpoints webhook de l'entreprise (webhooks.read : Owner/Admin/Analyst ; Viewer refusé en 403). Jamais de secret exposé."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Détail d'un endpoint webhook (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Aucun secret exposé dans le détail', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.id).to.eql(pm.environment.get('webhook_id'));",
+                  "    pm.expect(data).to.not.have.property('signing_secret');",
+                  "    pm.expect(data).to.not.have.property('secret_encrypted');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/{{webhook_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "{{webhook_id}}"
+              ]
+            },
+            "description": "Consulte les métadonnées sûres d'un endpoint webhook."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Modifier un endpoint webhook (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Mise à jour appliquée sans exposer le secret', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.description).to.eql('Endpoint sandbox mis a jour');",
+                  "    pm.expect(data).to.not.have.property('signing_secret');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/{{webhook_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "{{webhook_id}}"
+              ]
+            },
+            "description": "Met à jour la description, les événements, l'URL ou l'état is_active d'un endpoint.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Endpoint sandbox mis a jour\",\n  \"events\": [\n    \"verification.completed\"\n  ],\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Faire tourner le secret webhook (rotation immédiate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Nouveau signing_secret capturé (rotation immédiate)', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.signing_secret).to.be.a('string').and.include('whsec_');",
+                  "    pm.expect(data.rotated_at).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('webhook_signing_secret', data.signing_secret);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/{{webhook_id}}/rotate-secret",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "{{webhook_id}}",
+                "rotate-secret"
+              ]
+            },
+            "description": "Rotation immédiate du secret de signature (sans période de grâce). Le nouveau secret est affiché une seule fois et remplace l'ancien immédiatement."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Historique des livraisons webhook (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste paginée sans corps de réponse client', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    body.results.forEach(item => {",
+                  "        pm.expect(item).to.not.have.property('response_body');",
+                  "        pm.expect(item).to.not.have.property('signing_secret');",
+                  "    });",
+                  "    if (body.results.length > 0) {",
+                  "        pm.environment.set('webhook_delivery_id', body.results[0].id);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/deliveries?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "deliveries"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "succeeded",
+                  "disabled": true
+                },
+                {
+                  "key": "event_type",
+                  "value": "verification.completed",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_id",
+                  "value": "{{verification_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "endpoint_id",
+                  "value": "{{webhook_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Consulte l'historique paginé des livraisons webhook (statut, code HTTP, code d'erreur, durée, nombre de tentatives). Capture automatiquement le premier identifiant dans {{webhook_delivery_id}}."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Détail d'une livraison webhook (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Payload non-PII présent sans corps de réponse client', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.payload).to.be.an('object');",
+                  "    pm.expect(data).to.not.have.property('response_body');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/deliveries/{{webhook_delivery_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "deliveries",
+                "{{webhook_delivery_id}}"
+              ]
+            },
+            "description": "Consulte le détail d'une livraison webhook, incluant le payload non-PII envoyé."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Lister les endpoints webhook (API B2B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Réponse paginée isolée à la clé API sans secret', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    body.results.forEach(ep => {",
+                  "        pm.expect(ep).to.not.have.property('signing_secret');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Surface B2B en lecture seule (Authorization: Api-Key {{api_key}}, scope webhooks:read, sans cookie). Filtrée automatiquement par (company_id, environment) de la clé API."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "GET Historique des livraisons webhook (API B2B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Historique paginé sans corps de réponse client', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    if (body.results.length > 0) {",
+                  "        pm.environment.set('webhook_delivery_id', body.results[0].id);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks/deliveries?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "deliveries"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "succeeded",
+                  "disabled": true
+                },
+                {
+                  "key": "event_type",
+                  "value": "verification.completed",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_id",
+                  "value": "{{verification_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "endpoint_id",
+                  "value": "{{webhook_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Liste paginée des livraisons webhook sur la surface B2B (scope webhooks:read, sans cookie)."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "GET Détail d'une livraison webhook (API B2B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Payload non-PII consultable via clé API', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.payload).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks/deliveries/{{webhook_delivery_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "deliveries",
+                "{{webhook_delivery_id}}"
+              ]
+            },
+            "description": "Détail d'une livraison webhook côté B2B (scope webhooks:read, sans cookie)."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "DELETE Supprimer un endpoint webhook (soft-delete)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                  "const csrfCookie = pm.cookies.get('csrftoken');",
+                  "if (csrfCookie) {",
+                  "    pm.environment.set('csrf_token', csrfCookie);",
+                  "}",
+                  "pm.test('Statut HTTP 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRFToken",
+                "value": "{{csrf_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/{{webhook_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "webhooks",
+                "{{webhook_id}}"
+              ]
+            },
+            "description": "Suppression logique (soft-delete) : stoppe les livraisons pending restantes, conserve l'historique consultable et permet de recréer ultérieurement la même URL."
+          },
+          "response": []
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Scénarios négatifs attendus (anti-SSRF, filtres invalides 400, B2B lecture seule 405).",
+          "item": [
+            {
+              "name": "POST URL interne rejetée par anti-SSRF (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Synchronise la variable csrf_token depuis le cookie csrftoken (rotation Django).",
+                      "const csrfCookie = pm.cookies.get('csrftoken');",
+                      "if (csrfCookie) {",
+                      "    pm.environment.set('csrf_token', csrfCookie);",
+                      "}",
+                      "pm.test('Statut HTTP 400 Bad Request', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code d erreur anti-SSRF retourné', function () {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.code).to.be.oneOf(['WEBHOOK_HTTPS_REQUIRED', 'WEBHOOK_URL_FORBIDDEN', 'WEBHOOK_PORT_FORBIDDEN']);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "webhooks"
+                  ]
+                },
+                "description": "Vérifie le rejet d'une URL HTTP/locale (hors WEBHOOK_ALLOW_INSECURE_URLS).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"environment\": \"sandbox\",\n  \"url\": \"http://127.0.0.1:8000/hook\",\n  \"events\": [\n    \"verification.completed\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Filtre de livraison invalide (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request (jamais 500)', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('Code INVALID_FILTER_PARAMETER retourné', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('INVALID_FILTER_PARAMETER');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/webhooks/deliveries?status=invalid_status",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "webhooks",
+                    "deliveries"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "invalid_status"
+                    }
+                  ]
+                },
+                "description": "Vérifie qu'un filtre invalide renvoie 400 INVALID_FILTER_PARAMETER et jamais 500."
+              },
+              "response": []
+            },
+            {
+              "name": "POST Mutation refusée sur surface B2B (405)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 405 Method Not Allowed', function () {",
+                      "    pm.response.to.have.status(405);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/webhooks",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "webhooks"
+                  ]
+                },
+                "description": "Vérifie que la surface B2B /api/v1/webhooks est strictement en lecture seule.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"url\": \"{{webhook_url}}\",\n  \"events\": [\n    \"verification.completed\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              }
+            }
+          ]
         }
       ]
     }

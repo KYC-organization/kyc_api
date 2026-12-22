@@ -11,6 +11,7 @@ Plateforme B2B de vérification KYC par extraction documentaire et comparaison d
 - `GIT_WORKFLOW.md` : branches, commits, push et Pull Requests.
 - `docs/phase-2/technical-design.md` : design technique détaillé Phase 2 (V3.11).
 - `docs/phase-2/deviations-from-v3.11.md` : écarts factuels par rapport à la V3.11 et dette connue.
+- `docs/phase-6/webhooks.md` : guide d'intégration et de sécurité des webhooks (HMAC-SHA256, anti-rejeu 5 min, anti-SSRF, retries/backoff, surfaces Dashboard et B2B).
 - `docker/postgres/README.md` : procédure complète de provisionnement des rôles PostgreSQL 16.
 
 ---

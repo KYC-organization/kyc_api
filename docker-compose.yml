@@ -75,7 +75,7 @@ services:
         "worker",
         "--loglevel=info",
         "-Q",
-        "default,verifications,maintenance",
+        "default,verifications,webhooks,maintenance",
         "--concurrency=${CELERY_WORKER_CONCURRENCY:-2}",
       ]
     volumes:

@@ -88,6 +88,14 @@ def parse_verification_data_encryption_keys(raw_keys: Any) -> dict[int, str]:
     )
 
 
+def parse_webhook_secret_encryption_keys(raw_keys: Any) -> dict[int, str]:
+    """Analyse le mapping JSON WEBHOOK_SECRET_ENCRYPTION_KEYS en dictionnaire versionné."""
+    return _parse_versioned_string_mapping(
+        raw_keys,
+        setting_name="WEBHOOK_SECRET_ENCRYPTION_KEYS",
+    )
+
+
 def validate_production_settings(secret_key: str, allowed_hosts: list[str]) -> None:
     """Échoue rapidement si les réglages sécurité de production manquent ou sont faibles."""
     if _is_weak_secret(secret_key):
@@ -157,4 +165,44 @@ def validate_production_verification_settings(simulated_scenario: str) -> None:
     if str(simulated_scenario or "").strip():
         raise ImproperlyConfigured(
             "VERIFICATION_SIMULATED_SCENARIO must not be set in production."
+        )
+
+
+def validate_production_webhook_crypto_settings(
+    encryption_keys: dict[int, str],
+    active_key_version: int,
+    *,
+    mfa_encryption_key: str = "",
+    verification_data_encryption_keys: dict[int, str] | None = None,
+) -> None:
+    """Valide les clés Fernet dédiées aux secrets HMAC webhook en production."""
+    if not encryption_keys:
+        raise ImproperlyConfigured(
+            "WEBHOOK_SECRET_ENCRYPTION_KEYS must define at least one key in production."
+        )
+    if active_key_version not in encryption_keys:
+        raise ImproperlyConfigured(
+            "WEBHOOK_SECRET_ACTIVE_KEY_VERSION must reference a configured key in "
+            "WEBHOOK_SECRET_ENCRYPTION_KEYS."
+        )
+    forbidden_keys = set((verification_data_encryption_keys or {}).values())
+    if mfa_encryption_key:
+        forbidden_keys.add(mfa_encryption_key)
+    for version, key_value in encryption_keys.items():
+        _validate_fernet_key(
+            key_value,
+            setting_name=f"WEBHOOK_SECRET_ENCRYPTION_KEYS[{version}]",
+        )
+        if key_value in forbidden_keys:
+            raise ImproperlyConfigured(
+                f"WEBHOOK_SECRET_ENCRYPTION_KEYS[{version}] must be distinct from "
+                "MFA_ENCRYPTION_KEY and VERIFICATION_DATA_ENCRYPTION_KEYS."
+            )
+
+
+def validate_production_webhook_settings(*, allow_insecure_urls: bool) -> None:
+    """Interdit strictement HTTP en clair et les IP privées pour les webhooks en production."""
+    if allow_insecure_urls:
+        raise ImproperlyConfigured(
+            "WEBHOOK_ALLOW_INSECURE_URLS must not be enabled in production."
         )

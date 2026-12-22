@@ -65,6 +65,12 @@ TENANT_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     PermissionSpec("roles.manage", "Manage custom tenant roles", "tenant"),
     PermissionSpec("api_keys.read", "Read API keys", "tenant"),
     PermissionSpec("api_keys.manage", "Create, rotate, and revoke API keys", "tenant"),
+    PermissionSpec("webhooks.read", "Read webhook endpoints and delivery history", "tenant"),
+    PermissionSpec(
+        "webhooks.manage",
+        "Create, update, rotate, and delete webhook endpoints",
+        "tenant",
+    ),
     PermissionSpec("audit_logs.read", "Read tenant audit logs", "tenant"),
 )
 

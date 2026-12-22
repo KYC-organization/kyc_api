@@ -84,9 +84,9 @@ def _create_invitation(
 
 def _assert_seeded_rbac_counts() -> None:
     """Vérifie les effectifs canoniques de PlatformPermission et des Role internes protégés."""
-    assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 13
+    assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 15
     assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 7
-    assert PlatformPermission.objects.count() == 20
+    assert PlatformPermission.objects.count() == 22
     assert Role.objects.filter(scope=RBACScope.INTERNAL, company__isnull=True).count() == 3
     assert RolePermission.objects.filter(scope=RBACScope.INTERNAL).count() == 14
 

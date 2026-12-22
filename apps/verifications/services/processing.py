@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -48,6 +49,37 @@ ERROR_PROCESSING_ENGINE_ERROR = "PROCESSING_ENGINE_ERROR"
 ERROR_PROCESSING_TIMEOUT = "PROCESSING_TIMEOUT"
 ERROR_MAX_ATTEMPTS_EXCEEDED = "PROCESSING_MAX_ATTEMPTS_EXCEEDED"
 ERROR_DECLARED_DATA_UNAVAILABLE = "DECLARED_DATA_UNAVAILABLE"
+
+# Hook enregistré par apps.webhooks.apps.WebhooksConfig.ready() (DAG sans import circulaire).
+VerificationTerminalHook = Callable[[Verification], Any]
+_verification_terminal_hook: VerificationTerminalHook | None = None
+
+
+def register_verification_terminal_hook(hook: VerificationTerminalHook | None) -> None:
+    """Enregistre le hook post-commit notifié lors d'une transition completed ou failed."""
+    global _verification_terminal_hook
+    _verification_terminal_hook = hook
+
+
+def schedule_verification_terminal_notification(verification: Verification) -> None:
+    """Planifie le hook terminal en post-commit sans jamais faire échouer la transition."""
+    hook = _verification_terminal_hook
+    if hook is None:
+        return
+    verification_id = verification.id
+
+    def _invoke_hook() -> None:
+        try:
+            hook(verification)
+        except Exception as exc:
+            # Une erreur webhook ne doit jamais invalider une transition terminale de vérification.
+            logger.error(
+                "Erreur du hook terminal webhook (%s) pour verification_id=%s.",
+                type(exc).__name__,
+                verification_id,
+            )
+
+    transaction.on_commit(_invoke_hook)
 
 
 @dataclass(frozen=True)
@@ -177,6 +209,7 @@ def acquire_verification_for_processing(
                     "error_code": ERROR_MAX_ATTEMPTS_EXCEEDED,
                 },
             )
+            schedule_verification_terminal_notification(verification)
             return None
 
         verification.status = VerificationStatus.PROCESSING
@@ -279,6 +312,7 @@ def mark_verification_completed(
             outcome=AuditOutcome.SUCCESS,
             metadata=audit_meta,
         )
+        schedule_verification_terminal_notification(verification)
         return True
 
 
@@ -329,6 +363,7 @@ def mark_verification_failed(
             outcome=AuditOutcome.FAILURE,
             metadata={"attempt": expected_attempt, "error_code": normalized_code},
         )
+        schedule_verification_terminal_notification(verification)
         return True
 
 

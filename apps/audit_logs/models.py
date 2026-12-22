@@ -137,6 +137,19 @@ class AuditAction(models.TextChoices):
         "Verification documents purged",
     )
 
+    WEBHOOK_CREATED = "webhook.created", "Webhook endpoint created"
+    WEBHOOK_UPDATED = "webhook.updated", "Webhook endpoint updated"
+    WEBHOOK_SECRET_ROTATED = "webhook.secret_rotated", "Webhook secret rotated"
+    WEBHOOK_DELETED = "webhook.deleted", "Webhook endpoint deleted"
+    WEBHOOK_DELIVERY_SUCCEEDED = (
+        "webhook.delivery_succeeded",
+        "Webhook delivery succeeded",
+    )
+    WEBHOOK_DELIVERY_FAILED = (
+        "webhook.delivery_failed",
+        "Webhook delivery failed",
+    )
+
 
 class AuditLog(models.Model):
     """Événement d'audit immuable en ajout seul stockant des UUID bruts sans clés étrangères."""

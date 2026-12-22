@@ -20,6 +20,7 @@ ANALYST_PERMISSION_CODES: frozenset[str] = frozenset(
         "members.read",
         "roles.read",
         "api_keys.read",
+        "webhooks.read",
         "audit_logs.read",
     }
 )

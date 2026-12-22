@@ -10,6 +10,7 @@ from config.settings.base import (
     SECRET_KEY,
     SPECTACULAR_SETTINGS,
     VERIFICATION_DATA_ENCRYPTION_KEYS,
+    WEBHOOK_SECRET_ENCRYPTION_KEYS,
     env,
 )
 
@@ -29,6 +30,11 @@ if not API_KEY_PEPPERS:
 if not VERIFICATION_DATA_ENCRYPTION_KEYS:
     VERIFICATION_DATA_ENCRYPTION_KEYS = {
         1: base64.urlsafe_b64encode(b"dev-only-verif-data-key-32bytes!").decode("ascii")
+    }
+
+if not WEBHOOK_SECRET_ENCRYPTION_KEYS:
+    WEBHOOK_SECRET_ENCRYPTION_KEYS = {
+        1: base64.urlsafe_b64encode(b"dev-only-webhook-secret-32bytes!").decode("ascii")
     }
 
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])

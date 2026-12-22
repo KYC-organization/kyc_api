@@ -16,6 +16,7 @@ from apps.verifications.services.processing import (
     ERROR_MAX_ATTEMPTS_EXCEEDED,
     enqueue_verification_processing,
     get_max_processing_attempts,
+    schedule_verification_terminal_notification,
 )
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ def _fail_verification_at_cap(
             "error_code": ERROR_MAX_ATTEMPTS_EXCEEDED,
         },
     )
+    schedule_verification_terminal_notification(verification)
 
 
 def _recover_single_stalled_processing(
