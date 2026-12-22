@@ -2,7 +2,7 @@
 
 Les scripts de ce dossier provisionnent de manière idempotente :
 - `sikaid_migrator` (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`)
-- `sikaid_app` (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`, `USAGE` uniquement sur `public`, `SELECT` uniquement sur `django_migrations`, `SELECT, INSERT` uniquement sur `audit_logs_auditlog`)
+- `sikaid_app` (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`, `USAGE` uniquement sur `public`, `SELECT` uniquement sur `django_migrations`, `SELECT, INSERT` uniquement sur `audit_logs_auditlog` et `usage_usagerecord`)
 - `sikaid_test` (`LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOINHERIT`, avec `ALTER ROLE sikaid_test SET sikaid.allow_audit_truncate = 'on'`), **uniquement lorsque `SIKAID_PROVISION_TEST_ROLE=true`** (dev/CI uniquement, jamais en staging/production).
 
 ## Application sur un volume vierge

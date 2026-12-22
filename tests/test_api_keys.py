@@ -104,7 +104,7 @@ def _assign_role(
 
 @pytest.mark.django_db
 def test_seed_api_key_scopes_is_idempotent() -> None:
-    """Appeler seed_api_key_scopes plusieurs fois conserve exactement les 4 scopes Phase 2."""
+    """Appeler seed_api_key_scopes plusieurs fois conserve exactement les 5 scopes canoniques."""
     seed_api_key_scopes()
     seed_api_key_scopes()
     codes = set(APIKeyScope.objects.filter(is_active=True).values_list("code", flat=True))
@@ -113,6 +113,7 @@ def test_seed_api_key_scopes_is_idempotent() -> None:
         "verifications:create",
         "verifications:read",
         "webhooks:read",
+        "usage:read",
     }
 
 
@@ -810,7 +811,7 @@ def test_concurrent_batch_expire_skip_locked_processes_each_due_key_once() -> No
 @pytest.mark.django_db
 def test_api_key_scopes_survive_after_transactional_flush() -> None:
     """Les lignes APIKeyScope seedées persistent après le flush des tests transaction=True."""
-    assert APIKeyScope.objects.filter(is_active=True).count() == 4
+    assert APIKeyScope.objects.filter(is_active=True).count() == 5
 
 
 @pytest.mark.django_db

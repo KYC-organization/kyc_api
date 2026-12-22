@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.audit_logs",
     "apps.verifications",
     "apps.webhooks",
+    "apps.usage",
 ]
 
 MIDDLEWARE = [
