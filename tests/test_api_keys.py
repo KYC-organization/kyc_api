@@ -1,4 +1,4 @@
-"""PostgreSQL 16 tests for apps.api_keys models, constraints, seed, lifecycle, and concurrency."""
+"""Tests PostgreSQL 16 pour apps.api_keys : modèles, contraintes, seed, cycle de vie."""
 
 import logging
 import threading
@@ -48,7 +48,7 @@ from apps.users.models import User
 
 
 def _create_user(prefix: str = "apikey-user") -> User:
-    """Create a persisted User with a unique normalized email."""
+    """Crée en base un User avec un email normalisé unique."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@example.com",
         password="ValidTestPassword123!",
@@ -60,7 +60,7 @@ def _create_company(
     *,
     status: str = CompanyStatus.ACTIVE,
 ) -> Company:
-    """Create a persisted Company with the requested lifecycle status."""
+    """Crée en base une Company avec le statut de cycle de vie demandé."""
     suffix = uuid.uuid4().hex[:8]
     return Company.objects.create(
         name=f"Company {prefix} {suffix}",
@@ -76,7 +76,7 @@ def _assign_role(
     code: str,
     status: str = MembershipStatus.ACTIVE,
 ) -> Membership:
-    """Create a tenant role (if needed) and attach a Membership for the user."""
+    """Crée un rôle tenant (si nécessaire) et rattache un Membership à l'utilisateur."""
     role, _ = Role.objects.get_or_create(
         company=company,
         code=code,
@@ -98,13 +98,13 @@ def _assign_role(
 
 
 # ---------------------------------------------------------------------------
-# Seed & §2.4 Database Constraints
+# Seed et contraintes base de données §2.4
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_seed_api_key_scopes_is_idempotent() -> None:
-    """Calling seed_api_key_scopes repeatedly keeps the exact 4 canonical Phase 2 scopes."""
+    """Appeler seed_api_key_scopes plusieurs fois conserve exactement les 4 scopes Phase 2."""
     seed_api_key_scopes()
     seed_api_key_scopes()
     codes = set(APIKeyScope.objects.filter(is_active=True).values_list("code", flat=True))
@@ -118,7 +118,7 @@ def test_seed_api_key_scopes_is_idempotent() -> None:
 
 @pytest.mark.django_db
 def test_api_key_database_constraints_enforced_in_postgresql() -> None:
-    """Verify every §2.4 CHECK and UNIQUE constraint on APIKey and APIKeyScopeAssignment."""
+    """Vérifie chaque contrainte CHECK et UNIQUE §2.4 sur APIKey et APIKeyScopeAssignment."""
     company = _create_company("ck")
     user = _create_user("ck")
     now = timezone.now()
@@ -194,7 +194,7 @@ def test_api_key_database_constraints_enforced_in_postgresql() -> None:
         with transaction.atomic():
             APIKey.objects.filter(pk=sandbox_key.pk).update(expires_at=now)
 
-    # ck_api_key_max_lifetime_from_created (sandbox > 90d, live > 365d)
+    # ck_api_key_max_lifetime_from_created (sandbox > 90 j, live > 365 j)
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             APIKey.objects.filter(pk=sandbox_key.pk).update(
@@ -256,7 +256,7 @@ def test_api_key_database_constraints_enforced_in_postgresql() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Crypto, Prefix Mapping, Collision Retries & Pepper Version Rotation
+# Crypto, mappage de préfixes, retries de collision et rotation de version de pepper
 # ---------------------------------------------------------------------------
 
 
@@ -264,7 +264,7 @@ def test_api_key_database_constraints_enforced_in_postgresql() -> None:
 def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify sk_test_/sk_live_ prefixes, bounded 5-retry collision loop, and pepper rotation."""
+    """Vérifie préfixes sk_test_/sk_live_, boucle bornée à 5 retries et rotation de pepper."""
     company = _create_company("crypto", status=CompanyStatus.ACTIVE)
     actor = _create_user("crypto")
 
@@ -279,7 +279,7 @@ def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
     assert "[REDACTED]" in repr(sandbox_mat)
     assert sandbox_mat.raw_key not in repr(sandbox_mat)
 
-    # Pepper version v1 -> v2 without breaking existing v1 key verification.
+    # Passage pepper v1 -> v2 sans casser la vérification des clés v1 existantes.
     peppers = {
         1: "test-pepper-version-1-secret-value",
         2: "test-pepper-version-2-secret-value",
@@ -320,7 +320,7 @@ def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
             pepper_version=2,
         )
 
-    # Bounded collision retry: 2 collisions then success.
+    # Retry borné sur collision : 2 collisions puis succès.
     colliding = GeneratedAPIKey(prefix=res_v1.api_key.prefix, raw_key="sk_test_dup_secret")
     unique = generate_api_key_material(APIKeyEnvironment.SANDBOX)
     attempts = iter([colliding, colliding, unique])
@@ -337,7 +337,7 @@ def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
     )
     assert retried.api_key.prefix == unique.prefix
 
-    # Exhaust all 5 collision attempts -> APIKeyPrefixGenerationError.
+    # Épuisement des 5 tentatives de collision -> APIKeyPrefixGenerationError.
     monkeypatch.setattr(
         "apps.api_keys.services.lifecycle.generate_api_key_material",
         lambda env: colliding,
@@ -353,13 +353,13 @@ def test_prefix_mapping_collision_retry_and_pepper_version_rotation(
 
 
 # ---------------------------------------------------------------------------
-# Creation, Expiration Matrix & Company Status Rules
+# Création, matrice d'expiration et règles de statut d'entreprise
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
-    """Enforce TTL 90/365 bounds, conflicting parameters 400, and Company status matrix."""
+    """Applique bornes TTL 90/365, conflits 400 et matrice de statuts Company."""
     actor = _create_user("create")
     now = timezone.now()
 
@@ -369,7 +369,7 @@ def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
     suspended_co = _create_company("suspended", status=CompanyStatus.SUSPENDED)
     closed_co = _create_company("closed", status=CompanyStatus.CLOSED)
 
-    # Default TTLs: 90d sandbox, 365d live.
+    # TTL par défaut : 90 j en sandbox, 365 j en live.
     sbx_res = create_api_key(
         company=sandbox_co,
         actor=actor,
@@ -394,7 +394,7 @@ def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
     assert live_res.api_key.default_ttl_days == 365
     assert live_res.api_key.expires_at == now + timedelta(days=365)
 
-    # Simultaneous ttl_days + expires_at -> 400 CONFLICTING_EXPIRATION_PARAMETERS.
+    # ttl_days + expires_at simultanés -> 400 CONFLICTING_EXPIRATION_PARAMETERS.
     with pytest.raises(ConflictingExpirationParametersError) as exc_info:
         create_api_key(
             company=active_co,
@@ -409,7 +409,7 @@ def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
     assert exc_info.value.status_code == 400
     assert exc_info.value.code == "CONFLICTING_EXPIRATION_PARAMETERS"
 
-    # Out-of-range TTLs rejected.
+    # Les TTL hors bornes sont rejetés.
     with pytest.raises(InvalidAPIKeyParametersError):
         create_api_key(
             company=active_co,
@@ -431,7 +431,7 @@ def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
             now=now,
         )
 
-    # Company status restrictions.
+    # Restrictions liées au statut de l'entreprise.
     with pytest.raises(APIKeyOperationForbiddenError) as exc:
         create_api_key(
             company=sandbox_co,
@@ -460,13 +460,13 @@ def test_create_api_key_ttl_limits_conflicts_and_company_status_rules() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Rotation (Grace 0 immediately after creation, Grace 1..168, Expiration Matrix)
+# Rotation (grâce 0 juste après création, grâce 1..168, matrice d'expiration)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window() -> None:
-    """Test grace=0 right after creation (old expires_at unchanged), grace 1..168, and matrix."""
+    """Teste grace=0 juste après création (expires_at intact), grace 1..168 et matrice."""
     company = _create_company("rot", status=CompanyStatus.ACTIVE)
     actor = _create_user("rot")
     now = timezone.now()
@@ -482,7 +482,7 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
     )
     original_expires = created.api_key.expires_at
 
-    # Grace 0 at the EXACT creation timestamp: must revoke without touching expires_at.
+    # Grâce 0 à l'horodatage EXACT de création : révoque sans toucher à expires_at.
     rot_zero = rotate_api_key(
         company=company,
         actor=actor,
@@ -502,13 +502,13 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
         rot_zero.new_key.scope_assignments.values_list("scope__code", flat=True)
     ) == ["api_key:whoami", "verifications:create"]
 
-    # Rotating an already revoked key -> 409 API_KEY_ALREADY_INACTIVE.
+    # Tourner une clé déjà révoquée -> 409 API_KEY_ALREADY_INACTIVE.
     with pytest.raises(APIKeyAlreadyInactiveError) as inactive_exc:
         rotate_api_key(company=company, actor=actor, api_key=rot_zero.old_key, now=now)
     assert inactive_exc.value.status_code == 409
     assert inactive_exc.value.code == "API_KEY_ALREADY_INACTIVE"
 
-    # Conflicting new_ttl_days + new_expires_at -> 400 CONFLICTING_EXPIRATION_PARAMETERS.
+    # Conflit new_ttl_days + new_expires_at -> 400 CONFLICTING_EXPIRATION_PARAMETERS.
     with pytest.raises(ConflictingExpirationParametersError) as conflict_exc:
         rotate_api_key(
             company=company,
@@ -521,7 +521,7 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
     assert conflict_exc.value.status_code == 400
     assert conflict_exc.value.code == "CONFLICTING_EXPIRATION_PARAMETERS"
 
-    # Grace 168h + explicit new_expires_at keeps default_ttl_days=45.
+    # Grâce 168 h + new_expires_at explicite conserve default_ttl_days=45.
     custom_exp = now + timedelta(days=20)
     rot_grace = rotate_api_key(
         company=company,
@@ -538,7 +538,7 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
     assert rot_grace.new_key.default_ttl_days == 45
     assert rot_grace.new_key.expires_at == custom_exp
 
-    # Grace bounds: -1 and 169 rejected.
+    # Bornes de grâce : -1 et 169 rejetés.
     for invalid_grace in (-1, 169, True):
         with pytest.raises(InvalidAPIKeyParametersError):
             rotate_api_key(
@@ -549,7 +549,7 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
                 now=now,
             )
 
-    # new_ttl_days updates default_ttl_days policy for future rotations.
+    # new_ttl_days met à jour la politique default_ttl_days pour les futures rotations.
     rot_new_policy = rotate_api_key(
         company=company,
         actor=actor,
@@ -564,13 +564,13 @@ def test_rotate_api_key_grace_zero_immediately_after_creation_and_grace_window()
 
 
 # ---------------------------------------------------------------------------
-# Revocation (including Owner-only emergency revoke in suspended)
+# Révocation (y compris révocation d'urgence réservée à l'Owner en état suspendu)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_revoke_api_key_company_status_and_suspended_owner_only() -> None:
-    """Enforce revoke rules across active, suspended (Owner-only), closed, and already inactive."""
+    """Applique la révocation en active, suspended (Owner seul), closed et déjà inactive."""
     owner = _create_user("owner")
     admin = _create_user("admin")
     company = _create_company("rev", status=CompanyStatus.ACTIVE)
@@ -595,7 +595,7 @@ def test_revoke_api_key_company_status_and_suspended_owner_only() -> None:
         now=now,
     ).api_key
 
-    # Suspend company: Admin cannot revoke, Owner can perform emergency revoke.
+    # Suspension entreprise : Admin ne peut pas révoquer, Owner peut révoquer en urgence.
     company.status = CompanyStatus.SUSPENDED
     company.save(update_fields=["status"])
 
@@ -609,13 +609,13 @@ def test_revoke_api_key_company_status_and_suspended_owner_only() -> None:
     assert revoked.revoked_at == now
     assert revoked.revoked_by_id == owner.id
 
-    # Revoking again -> 409 API_KEY_ALREADY_INACTIVE.
+    # Révoquer à nouveau -> 409 API_KEY_ALREADY_INACTIVE.
     with pytest.raises(APIKeyAlreadyInactiveError) as dup_exc:
         revoke_api_key(company=company, actor=owner, api_key=key_1, now=now)
     assert dup_exc.value.status_code == 409
     assert dup_exc.value.code == "API_KEY_ALREADY_INACTIVE"
 
-    # Closed company refuses revocation even for Owner.
+    # Une entreprise clôturée refuse la révocation même pour l'Owner.
     company.status = CompanyStatus.CLOSED
     company.save(update_fields=["status"])
     with pytest.raises(APIKeyOperationForbiddenError) as closed_exc:
@@ -625,7 +625,7 @@ def test_revoke_api_key_company_status_and_suspended_owner_only() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Confidentiality: Raw Key Never Stored or Logged
+# Confidentialité : la clé brute n'est jamais stockée ni logguée
 # ---------------------------------------------------------------------------
 
 
@@ -633,7 +633,7 @@ def test_revoke_api_key_company_status_and_suspended_owner_only() -> None:
 def test_raw_api_key_never_leaks_to_logs_audit_logs_or_database(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Assert raw API key never appears in logs, AuditLog rows, repr(), or APIKey columns."""
+    """Vérifie que la clé brute n'apparaît jamais en logs, AuditLog, repr() ou colonnes DB."""
     company = _create_company("leak", status=CompanyStatus.ACTIVE)
     actor = _create_user("leak")
     now = timezone.now()
@@ -673,13 +673,13 @@ def test_raw_api_key_never_leaks_to_logs_audit_logs_or_database(
 
 
 # ---------------------------------------------------------------------------
-# Real PostgreSQL 16 Concurrency Tests (transaction=True)
+# Tests réels de concurrence PostgreSQL 16 (transaction=True)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_rotate_and_revoke_only_one_wins() -> None:
-    """Concurrent rotate(grace=0) and revoke on the same key: one succeeds, one gets 409."""
+    """rotate(grace=0) et revoke concurrents sur la même clé : un réussit, l'autre a 409."""
     company = _create_company("conc-rr", status=CompanyStatus.ACTIVE)
     actor = _create_user("conc-rr")
     now = timezone.now()
@@ -746,7 +746,7 @@ def test_concurrent_rotate_and_revoke_only_one_wins() -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_batch_expire_skip_locked_processes_each_due_key_once() -> None:
-    """Concurrent expire_due_api_keys workers skip locked rows and expire each key exactly once."""
+    """Les workers expire_due_api_keys sautent les verrous et expirent chaque clé une fois."""
     company = _create_company("conc-exp", status=CompanyStatus.ACTIVE)
     actor = _create_user("conc-exp")
     past = timezone.now() - timedelta(days=2)
@@ -809,13 +809,13 @@ def test_concurrent_batch_expire_skip_locked_processes_each_due_key_once() -> No
 
 @pytest.mark.django_db
 def test_api_key_scopes_survive_after_transactional_flush() -> None:
-    """Seeded APIKeyScope rows remain present after preceding transaction=True tests flush."""
+    """Les lignes APIKeyScope seedées persistent après le flush des tests transaction=True."""
     assert APIKeyScope.objects.filter(is_active=True).count() == 4
 
 
 @pytest.mark.django_db
 def test_dynamic_expiration_and_post_lock_guard_extension_point() -> None:
-    """Verify expires_at <= now raises 409 before batch runs and post_lock_guard aborts cleanly."""
+    """Vérifie expires_at <= now -> 409 avant le batch et l'arrêt propre via post_lock_guard."""
     company = _create_company("dyn", status=CompanyStatus.ACTIVE)
     actor = _create_user("dyn")
     created_at = timezone.now() - timedelta(days=2)

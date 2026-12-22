@@ -1,4 +1,4 @@
-"""PostgreSQL 16 + Redis tests for Étape 8: internal RBAC, bootstrap, recovery, company review."""
+"""Tests PostgreSQL 16 + Redis (Étape 8) : RBAC interne, bootstrap, reprise, revue."""
 
 import io
 import logging
@@ -52,12 +52,12 @@ from apps.users.services.mfa import (
 
 
 def _totp_code(secret: str) -> str:
-    """Return the current valid 6-digit TOTP code."""
+    """Retourne le code TOTP valide à 6 chiffres courant."""
     return pyotp.TOTP(secret).now()
 
 
 def _create_user(prefix: str, *, password: str = "StrongPass!2026", verified: bool = True) -> User:
-    """Create a test user with unique normalized email."""
+    """Crée un utilisateur de test avec un email normalisé unique."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@sikaid.tg",
         password=password,
@@ -67,7 +67,7 @@ def _create_user(prefix: str, *, password: str = "StrongPass!2026", verified: bo
 
 
 def _enable_mfa(user: User) -> str:
-    """Enable TOTP MFA on a user and return the plaintext secret."""
+    """Active la MFA TOTP sur un utilisateur et retourne le secret en clair."""
     secret = generate_totp_secret()
     UserMFA.objects.create(
         user=user,
@@ -84,7 +84,7 @@ def _login_client(
     password: str = "StrongPass!2026",
     totp_secret: str | None = None,
 ) -> APIClient:
-    """Authenticate an APIClient via login (and mfa/verify when totp_secret is provided)."""
+    """Authentifie un APIClient via login (et mfa/verify si totp_secret est fourni)."""
     client = APIClient()
     login_resp = client.post(
         "/api/v1/auth/login",
@@ -106,7 +106,7 @@ def _login_client(
 
 
 def _create_internal_user(role_code: str, *, prefix: str | None = None) -> tuple[User, APIClient]:
-    """Create an active internal staff user with verified MFA and return (user, client)."""
+    """Crée un staff interne actif avec MFA vérifiée et retourne (user, client)."""
     seed_rbac_reference_data()
     role = Role.objects.get(code=role_code, scope=RBACScope.INTERNAL, company__isnull=True)
     user = _create_user(prefix or role_code)
@@ -127,7 +127,7 @@ def _create_company_with_owner(
     *,
     status: str = CompanyStatus.PENDING_VALIDATION,
 ) -> tuple[Company, User, APIClient]:
-    """Create a company, its 4 system roles, and an MFA-authenticated Owner."""
+    """Crée une entreprise, ses 4 rôles système et un Owner authentifié avec MFA."""
     company = Company.objects.create(
         name=name,
         slug=f"{name.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}",
@@ -149,7 +149,7 @@ def _create_company_with_owner(
 
 @pytest.fixture(autouse=True)
 def _clear_cache_and_outbox():
-    """Ensure clean throttle cache and email outbox between tests."""
+    """Garantit un cache throttle et une boîte d'envoi propres entre les tests."""
     cache.clear()
     mail.outbox.clear()
     yield
@@ -158,19 +158,19 @@ def _clear_cache_and_outbox():
 
 
 # ---------------------------------------------------------------------------
-# 1. Internal staff lifecycle, is_internal_staff invariant, self-mutation
+# 1. Cycle de vie du staff interne, invariant is_internal_staff, auto-mutation
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
-    """Verify assign -> change -> suspend -> reactivate -> revoke with flag & nonce invariants."""
+    """Vérifie assign -> change -> suspend -> reactivate -> revoke et les invariants."""
     _, super_client = _create_internal_user("internal_super_admin", prefix="sa-lifecycle")
     candidate = _create_user("candidate-staff")
     candidate_client = _login_client(candidate)
     initial_nonce = candidate.session_nonce
 
-    # 1. Assign internal_support.
+    # 1. Attribution de internal_support.
     assign_resp = super_client.post(
         "/api/v1/internal/staff/assign",
         {"user_id": str(candidate.id), "role_code": "internal_support"},
@@ -183,11 +183,11 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     candidate.refresh_from_db()
     assert candidate.is_internal_staff is True
     assert candidate.session_nonce != initial_nonce
-    # Old non-MFA session is immediately invalidated.
+    # L'ancienne session sans MFA est immédiatement invalidée.
     assert candidate_client.get("/api/v1/internal/companies").status_code in (401, 403)
     assert AuditLog.objects.filter(action=AuditAction.INTERNAL_ROLE_ASSIGNED).exists()
 
-    # Duplicate assign while active must be rejected with 409.
+    # Une attribution en double alors que le rôle est actif doit renvoyer 409.
     dup_resp = super_client.post(
         "/api/v1/internal/staff/assign",
         {"user_id": str(candidate.id), "role_code": "internal_compliance_reviewer"},
@@ -195,7 +195,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     )
     assert dup_resp.status_code == 409
 
-    # 2. Change role internal_support -> internal_compliance_reviewer.
+    # 2. Changement de rôle internal_support -> internal_compliance_reviewer.
     nonce_after_assign = candidate.session_nonce
     change_resp = super_client.post(
         f"/api/v1/internal/staff/{candidate.id}/change-role",
@@ -207,7 +207,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     candidate.refresh_from_db()
     assert candidate.is_internal_staff is True
     assert candidate.session_nonce != nonce_after_assign
-    # Historical revoked row preserved alongside single active row.
+    # L'historique révoqué est conservé aux côtés de l'unique ligne active.
     assert (
         InternalRoleAssignment.objects.filter(
             user=candidate,
@@ -217,7 +217,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     )
     assert AuditLog.objects.filter(action=AuditAction.INTERNAL_ROLE_CHANGED).exists()
 
-    # 3. Suspend.
+    # 3. Suspension.
     nonce_after_change = candidate.session_nonce
     suspend_resp = super_client.post(
         f"/api/v1/internal/staff/{candidate.id}/suspend",
@@ -231,7 +231,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     assert candidate.session_nonce != nonce_after_change
     assert AuditLog.objects.filter(action=AuditAction.INTERNAL_ROLE_SUSPENDED).exists()
 
-    # 4. Reactivate.
+    # 4. Réactivation.
     nonce_after_suspend = candidate.session_nonce
     reactivate_resp = super_client.post(
         f"/api/v1/internal/staff/{candidate.id}/reactivate",
@@ -245,7 +245,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
     assert candidate.session_nonce != nonce_after_suspend
     assert AuditLog.objects.filter(action=AuditAction.INTERNAL_ROLE_REACTIVATED).exists()
 
-    # 5. Revoke.
+    # 5. Révocation.
     nonce_after_reactivate = candidate.session_nonce
     revoke_resp = super_client.post(
         f"/api/v1/internal/staff/{candidate.id}/revoke",
@@ -262,7 +262,7 @@ def test_internal_staff_full_lifecycle_invariant_and_nonce_rotation():
 
 @pytest.mark.django_db
 def test_self_internal_role_mutations_are_strictly_forbidden():
-    """An internal_super_admin cannot assign, change, suspend, reactivate, or revoke themselves."""
+    """Un internal_super_admin ne peut pas s'assigner, se modifier, suspendre ou révoquer."""
     super_admin, super_client = _create_internal_user("internal_super_admin", prefix="sa-self")
 
     for url, payload in (
@@ -294,13 +294,13 @@ def test_self_internal_role_mutations_are_strictly_forbidden():
 
 @pytest.mark.django_db
 def test_last_internal_super_admin_protected_on_change_suspend_revoke():
-    """Revoking, suspending, or demoting the last active internal_super_admin fails with 409."""
-    # Give actor internal.staff.manage via a second super admin, then revoke one so only one left,
-    # and test direct service call with a hypothetical second actor having staff.manage.
+    """Révoquer, suspendre ou rétrograder le dernier internal_super_admin actif renvoie 409."""
+    # Donne internal.staff.manage via un second super admin, puis en révoque un pour n'en
+    # laisser qu'un seul et tester avec un second acteur disposant de staff.manage.
     sa1, client1 = _create_internal_user("internal_super_admin", prefix="sa-last-1")
     sa2, client2 = _create_internal_user("internal_super_admin", prefix="sa-last-2")
 
-    # Revoking sa2 succeeds because sa1 remains active.
+    # La révocation de sa2 réussit car sa1 reste actif.
     assert (
         client1.post(
             f"/api/v1/internal/staff/{sa2.id}/revoke",
@@ -310,8 +310,8 @@ def test_last_internal_super_admin_protected_on_change_suspend_revoke():
         == 200
     )
 
-    # Create a delegated internal role holding internal.staff.manage (not internal_super_admin)
-    # solely to exercise last-super-admin protection against sa1 (who is now the sole super admin).
+    # Crée un rôle interne délégué portant internal.staff.manage (hors internal_super_admin)
+    # uniquement pour tester la protection du dernier super admin contre sa1.
     seed_rbac_reference_data()
     from apps.companies.models import PlatformPermission, RolePermission
 
@@ -337,7 +337,7 @@ def test_last_internal_super_admin_protected_on_change_suspend_revoke():
     mgr_secret = _enable_mfa(manager)
     mgr_client = _login_client(manager, totp_secret=mgr_secret)
 
-    # Attempting to change, suspend, or revoke the sole remaining internal_super_admin -> 409.
+    # Tenter de modifier, suspendre ou révoquer le seul internal_super_admin restant -> 409.
     change_resp = mgr_client.post(
         f"/api/v1/internal/staff/{sa1.id}/change-role",
         {"role_code": "internal_support"},
@@ -362,7 +362,7 @@ def test_last_internal_super_admin_protected_on_change_suspend_revoke():
     assert revoke_resp.status_code == 409
     assert revoke_resp.json()["code"] == "LAST_INTERNAL_SUPER_ADMIN"
 
-    # sa1 remains active and is_internal_staff stays True.
+    # sa1 demeure actif et is_internal_staff reste à True.
     sa1.refresh_from_db()
     assert sa1.is_internal_staff is True
     assert (
@@ -376,7 +376,7 @@ def test_last_internal_super_admin_protected_on_change_suspend_revoke():
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_mutual_super_admin_revocation_preserves_at_least_one():
-    """Concurrent revocation between the last 2 super admins serializes via Role lock (§3.7)."""
+    """La révocation concurrente des 2 derniers super admins sérialise via verrou Role (§3.7)."""
     seed_rbac_reference_data()
     sa1, client1 = _create_internal_user("internal_super_admin", prefix="sa-conc-1")
     sa2, client2 = _create_internal_user("internal_super_admin", prefix="sa-conc-2")
@@ -423,13 +423,13 @@ def test_concurrent_mutual_super_admin_revocation_preserves_at_least_one():
 
 
 # ---------------------------------------------------------------------------
-# 2. Internal access denials and strict tenant <-> internal disjunction
+# 2. Refus d'accès interne et disjonction stricte tenant <-> interne
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_internal_access_denied_without_mfa_without_active_role_or_when_suspended():
-    """Enforce all 5 cumulative §5.3 internal access conditions on /api/v1/internal/..."""
+    """Applique les 5 conditions cumulatives §5.3 d'accès interne sur /api/v1/internal/..."""
     seed_rbac_reference_data()
     support_role = Role.objects.get(
         code="internal_support",
@@ -437,14 +437,14 @@ def test_internal_access_denied_without_mfa_without_active_role_or_when_suspende
         company__isnull=True,
     )
 
-    # 1. Plain verified user without internal role -> 403 INTERNAL_ACCESS_DENIED.
+    # 1. Utilisateur vérifié sans rôle interne -> 403 INTERNAL_ACCESS_DENIED.
     plain_user = _create_user("plain-no-internal")
     plain_client = _login_client(plain_user)
     resp_plain = plain_client.get("/api/v1/internal/companies")
     assert resp_plain.status_code == 403
     assert resp_plain.json()["code"] == "INTERNAL_ACCESS_DENIED"
 
-    # 2. Django technical superuser without InternalRoleAssignment -> 403 INTERNAL_ACCESS_DENIED.
+    # 2. Superuser technique Django sans InternalRoleAssignment -> 403 INTERNAL_ACCESS_DENIED.
     django_su = User.objects.create_superuser(
         email=f"djangosu-{uuid.uuid4().hex[:6]}@sikaid.tg",
         password="StrongPass!2026",
@@ -453,7 +453,7 @@ def test_internal_access_denied_without_mfa_without_active_role_or_when_suspende
     su_client = _login_client(django_su)
     assert su_client.get("/api/v1/internal/companies").status_code == 403
 
-    # 3. Internal user with active role but session missing mfa_verified_at -> 403 MFA_REQUIRED.
+    # 3. Staff interne avec rôle actif mais sans mfa_verified_at -> 403 MFA_REQUIRED.
     staff_no_mfa = _create_user("staff-no-mfa")
     no_mfa_client = _login_client(staff_no_mfa)
     staff_no_mfa.is_internal_staff = True
@@ -467,7 +467,7 @@ def test_internal_access_denied_without_mfa_without_active_role_or_when_suspende
     assert resp_no_mfa.status_code == 403
     assert resp_no_mfa.json()["code"] == "MFA_REQUIRED"
 
-    # 4. Suspended internal role -> 403 INTERNAL_ACCESS_DENIED even with verified MFA.
+    # 4. Rôle interne suspendu -> 403 INTERNAL_ACCESS_DENIED même avec MFA vérifiée.
     staff_susp, susp_client = _create_internal_user("internal_support", prefix="staff-susp")
     InternalRoleAssignment.objects.filter(user=staff_susp).update(
         status=InternalRoleAssignmentStatus.SUSPENDED,
@@ -479,7 +479,7 @@ def test_internal_access_denied_without_mfa_without_active_role_or_when_suspende
     assert resp_susp.status_code == 403
     assert resp_susp.json()["code"] == "INTERNAL_ACCESS_DENIED"
 
-    # 5. Flag mismatch (is_internal_staff=False despite active row) -> 403 INTERNAL_ACCESS_DENIED.
+    # 5. Incohérence du drapeau (is_internal_staff=False malgré rôle actif) -> 403.
     staff_mismatch, mismatch_client = _create_internal_user("internal_support", prefix="mismatch")
     staff_mismatch.is_internal_staff = False
     staff_mismatch.save(update_fields=["is_internal_staff"])
@@ -490,19 +490,19 @@ def test_internal_access_denied_without_mfa_without_active_role_or_when_suspende
 
 @pytest.mark.django_db
 def test_strict_tenant_and_internal_surface_disjunction():
-    """An internal super admin has zero tenant access; a tenant Owner has zero internal access."""
+    """Un super admin interne n'a aucun accès tenant ; un Owner n'a aucun accès interne."""
     _, super_client = _create_internal_user("internal_super_admin", prefix="sa-disjoint")
     company, _, owner_client = _create_company_with_owner(
         "Disjoint Corp",
         status=CompanyStatus.ACTIVE,
     )
 
-    # Internal super admin cannot access tenant endpoints.
+    # Un super admin interne ne peut pas accéder aux endpoints tenant.
     tenant_resp = super_client.get(f"/api/v1/companies/{company.id}")
     assert tenant_resp.status_code == 403
     assert tenant_resp.json()["code"] == "TENANT_ACCESS_DENIED"
 
-    # Tenant Owner cannot access internal endpoints.
+    # Un Owner tenant ne peut pas accéder aux endpoints internes.
     internal_resp = owner_client.get("/api/v1/internal/companies")
     assert internal_resp.status_code == 403
     assert internal_resp.json()["code"] == "INTERNAL_ACCESS_DENIED"
@@ -513,7 +513,7 @@ def test_strict_tenant_and_internal_surface_disjunction():
 
 
 # ---------------------------------------------------------------------------
-# 3. Internal company approvals, rejections, status transitions, and closure
+# 3. Approbations, rejets, transitions de statut et clôture interne d'entreprise
 # ---------------------------------------------------------------------------
 
 
@@ -521,7 +521,7 @@ def test_strict_tenant_and_internal_surface_disjunction():
 def test_internal_onboarding_production_approvals_and_status_transitions(
     django_capture_on_commit_callbacks,
 ):
-    """Exercise §7.1 approvals/rejections and §7.2 suspend/reactivate/close with RBAC checks."""
+    """Teste les approbations/rejets §7.1 et suspend/reactivate/close §7.2 avec RBAC."""
     _, super_client = _create_internal_user("internal_super_admin", prefix="sa-comp")
     _, reviewer_client = _create_internal_user("internal_compliance_reviewer", prefix="rev-comp")
     _, support_client = _create_internal_user("internal_support", prefix="sup-comp")
@@ -540,7 +540,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         submitted_at=timezone.now(),
     )
 
-    # Support can read companies but cannot approve onboarding.
+    # Le support peut lire les entreprises mais ne peut pas approuver l'onboarding.
     assert support_client.get(f"/api/v1/internal/companies/{company.id}").status_code == 200
     assert (
         support_client.post(
@@ -551,7 +551,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         == 403
     )
 
-    # Rejecting onboarding keeps company in pending_validation and notifies via email.
+    # Rejeter l'onboarding garde l'entreprise en pending_validation et notifie par email.
     with django_capture_on_commit_callbacks(execute=True):
         reject_resp = reviewer_client.post(
             f"/api/v1/internal/applications/{onboarding_app.id}/reject-onboarding",
@@ -567,7 +567,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         company_id=company.id,
     ).exists()
 
-    # Resubmit new onboarding application and approve -> pending_validation -> sandbox.
+    # Resoumet un dossier d'onboarding et approuve -> pending_validation -> sandbox.
     mail.outbox.clear()
     onboarding_app_v2 = CompanyApplication.objects.create(
         company=company,
@@ -593,7 +593,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         company_id=company.id,
     ).exists()
 
-    # Production upgrade application: reject then approve -> sandbox -> active.
+    # Dossier de passage en production : rejet puis approbation -> sandbox -> active.
     mail.outbox.clear()
     prod_app_1 = CompanyApplication.objects.create(
         company=company,
@@ -637,7 +637,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         company_id=company.id,
     ).exists()
 
-    # Compliance reviewer lacks internal.companies.manage_status -> 403 on suspend/close.
+    # Le reviewer conformité n'a pas internal.companies.manage_status -> 403.
     assert (
         reviewer_client.post(
             f"/api/v1/internal/companies/{company.id}/suspend",
@@ -647,7 +647,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         == 403
     )
 
-    # Super admin suspends active -> suspended, then reactivates -> active.
+    # Le super admin suspend active -> suspended, puis réactive -> active.
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         suspend_resp = super_client.post(
@@ -678,7 +678,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
         company_id=company.id,
     ).exists()
 
-    # Add a pending invitation and active API key, then close via internal_super_admin.
+    # Ajoute une invitation en attente et une clé API active, puis clôture via super admin.
     analyst_role = Role.objects.get(company=company, code="analyst")
     Invitation.objects.create(
         company=company,
@@ -714,7 +714,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
     assert close_body["revoked_invitations_count"] == 1
     assert close_body["revoked_api_keys_count"] == 1
 
-    # Closed company is terminal: reactivate -> 403, second close -> 409, internal read -> 200.
+    # Une entreprise clôturée est terminale : reactivate -> 403, 2e close -> 409, read -> 200.
     assert (
         super_client.post(
             f"/api/v1/internal/companies/{company.id}/reactivate",
@@ -744,7 +744,7 @@ def test_internal_onboarding_production_approvals_and_status_transitions(
     PASSWORD_HASHERS=["django.contrib.auth.hashers.Argon2PasswordHasher"],
 )
 def test_bootstrap_internal_super_admin_argon2_mfa_flow_and_no_secret_leak(monkeypatch, caplog):
-    """Verify one-shot bootstrap, Argon2id hashing, forced mfa_enrollment, and zero leak."""
+    """Vérifie le bootstrap unique, le hachage Argon2id, mfa_enrollment forcé et zéro fuite."""
     seed_rbac_reference_data()
     secret_pw = "BootStr@pSuperAdm1n!2026"
     monkeypatch.setenv("SIKAID_BOOTSTRAP_PW", secret_pw)
@@ -777,13 +777,13 @@ def test_bootstrap_internal_super_admin_argon2_mfa_flow_and_no_secret_leak(monke
     audit = AuditLog.objects.get(action=AuditAction.INTERNAL_SUPER_ADMIN_BOOTSTRAPPED)
     assert audit.target_id == user.id
 
-    # Zero plaintext password leakage anywhere.
+    # Aucune fuite du mot de passe en clair où que ce soit.
     assert secret_pw not in stdout.getvalue()
     assert secret_pw not in stderr.getvalue()
     assert secret_pw not in caplog.text
     assert secret_pw not in str(audit.metadata)
 
-    # First login forces mfa_enrollment and creates NO Django session.
+    # La première connexion impose mfa_enrollment et ne crée AUCUNE session Django.
     client = APIClient()
     login_resp = client.post(
         "/api/v1/auth/login",
@@ -794,7 +794,7 @@ def test_bootstrap_internal_super_admin_argon2_mfa_flow_and_no_secret_leak(monke
     assert login_resp.json()["next_step"] == "mfa_enrollment_required"
     assert client.get("/api/v1/internal/companies").status_code in (401, 403)
 
-    # Complete mfa/enroll + mfa/confirm -> internal access immediately granted.
+    # Termine mfa/enroll + mfa/confirm -> accès interne immédiatement accordé.
     enroll_resp = client.post("/api/v1/auth/mfa/enroll", {}, format="json")
     assert enroll_resp.status_code == 200
     totp_secret = enroll_resp.json()["secret"]
@@ -806,7 +806,7 @@ def test_bootstrap_internal_super_admin_argon2_mfa_flow_and_no_secret_leak(monke
     assert confirm_resp.status_code == 200
     assert client.get("/api/v1/internal/companies").status_code == 200
 
-    # Second execution is permanently refused (even if the first assignment were revoked).
+    # Une seconde exécution est refusée définitivement (même après révocation).
     with pytest.raises(CommandError):
         call_command(
             "bootstrap_internal_super_admin",
@@ -819,7 +819,7 @@ def test_bootstrap_internal_super_admin_argon2_mfa_flow_and_no_secret_leak(monke
 
 @pytest.mark.django_db
 def test_bootstrap_rejects_existing_email_and_cli_password_flag(monkeypatch):
-    """Bootstrap rejects existing user emails and never accepts an insecure --password CLI flag."""
+    """Le bootstrap rejette un email existant et n'accepte jamais le flag CLI --password."""
     seed_rbac_reference_data()
     existing = _create_user("already-client")
     monkeypatch.setenv("SIKAID_BOOTSTRAP_PW", "AnotherStr0ng!2026")
@@ -833,7 +833,7 @@ def test_bootstrap_rejects_existing_email_and_cli_password_flag(monkeypatch):
             "SIKAID_BOOTSTRAP_PW",
         )
 
-    # --password argument is not defined on the command parser.
+    # L'argument --password n'est pas défini sur le parseur de la commande.
     with pytest.raises(CommandError):
         call_command(
             "bootstrap_internal_super_admin",
@@ -851,11 +851,11 @@ def test_bootstrap_rejects_existing_email_and_cli_password_flag(monkeypatch):
 
 @pytest.mark.django_db
 def test_recover_rejections_flag_missing_params_and_pre_bootstrap(monkeypatch):
-    """Break-glass command fails closed unless env flag, audit params, and bootstrap exist."""
+    """La commande break-glass échoue par défaut sans flag env, paramètres d'audit et bootstrap."""
     seed_rbac_reference_data()
     monkeypatch.delenv("SIKAID_BREAK_GLASS_ENABLED", raising=False)
 
-    # 1. Missing SIKAID_BREAK_GLASS_ENABLED=true.
+    # 1. Absence de SIKAID_BREAK_GLASS_ENABLED=true.
     with pytest.raises(CommandError):
         call_command(
             "recover_internal_super_admin",
@@ -869,7 +869,7 @@ def test_recover_rejections_flag_missing_params_and_pre_bootstrap(monkeypatch):
             "nobody@sikaid.tg",
         )
 
-    # 2. Blank --incident-ref or --reason.
+    # 2. --incident-ref ou --reason vide.
     monkeypatch.setenv("SIKAID_BREAK_GLASS_ENABLED", "true")
     with pytest.raises(CommandError):
         call_command(
@@ -884,7 +884,7 @@ def test_recover_rejections_flag_missing_params_and_pre_bootstrap(monkeypatch):
             "nobody@sikaid.tg",
         )
 
-    # 3. Pre-bootstrap (zero internal_super_admin history).
+    # 3. Pré-bootstrap (aucun historique internal_super_admin).
     with pytest.raises(CommandError):
         call_command(
             "recover_internal_super_admin",
@@ -901,7 +901,7 @@ def test_recover_rejections_flag_missing_params_and_pre_bootstrap(monkeypatch):
 
 @pytest.mark.django_db
 def test_recover_reset_mfa_mode_disables_mfa_invalidates_codes_and_sessions(monkeypatch):
-    """Verify --mode reset-mfa clears MFA, burns recovery codes, rotates nonce, and logs audit."""
+    """Vérifie --mode reset-mfa : purge MFA, brûle codes secours, tourne nonce et audite."""
     sa, sa_client = _create_internal_user("internal_super_admin", prefix="sa-reset")
     RecoveryCode.objects.create(user=sa, code_hash=hash_recovery_code("ABCD-EFGH"))
     old_nonce = sa.session_nonce
@@ -928,16 +928,16 @@ def test_recover_reset_mfa_mode_disables_mfa_invalidates_codes_and_sessions(monk
     assert user_mfa.locked_until is None
     assert RecoveryCode.objects.filter(user=sa, used_at__isnull=True).count() == 0
 
-    # Existing session is immediately invalidated.
+    # La session existante est immédiatement invalidée.
     assert sa_client.get("/api/v1/internal/companies").status_code in (401, 403)
 
-    # AuditLog includes incident_ref, reason, and os_operator.
+    # AuditLog inclut incident_ref, reason et os_operator.
     audit = AuditLog.objects.get(action=AuditAction.INTERNAL_RECOVERY_RESET_MFA)
     assert audit.metadata["incident_ref"] == "INC-2026-101"
     assert audit.metadata["reason"] == "Phone destroyed during travel"
     assert bool(audit.metadata["os_operator"])
 
-    # Next login forces mfa_enrollment.
+    # La prochaine connexion impose mfa_enrollment.
     fresh_client = APIClient()
     login_resp = fresh_client.post(
         "/api/v1/auth/login",
@@ -953,7 +953,7 @@ def test_recover_reset_mfa_mode_disables_mfa_invalidates_codes_and_sessions(monk
     PASSWORD_HASHERS=["django.contrib.auth.hashers.Argon2PasswordHasher"],
 )
 def test_recover_replace_admin_mode_revokes_old_and_keeps_bootstrap_locked(monkeypatch, caplog):
-    """Verify --mode replace-admin creates Argon2id replacement and locks bootstrap."""
+    """Vérifie --mode replace-admin : crée un remplaçant Argon2id et verrouille le bootstrap."""
     old_sa, old_client = _create_internal_user("internal_super_admin", prefix="sa-old")
     old_nonce = old_sa.session_nonce
     replacement_pw = "Repl@ceSuperAdm1n!2026"
@@ -1016,13 +1016,13 @@ def test_recover_replace_admin_mode_revokes_old_and_keeps_bootstrap_locked(monke
     assert audit.metadata["deactivated_old"] is True
     assert bool(audit.metadata["os_operator"])
 
-    # Zero password leak anywhere.
+    # Aucune fuite de mot de passe où que ce soit.
     assert replacement_pw not in stdout.getvalue()
     assert replacement_pw not in stderr.getvalue()
     assert replacement_pw not in caplog.text
     assert replacement_pw not in str(audit.metadata)
 
-    # New admin login forces mfa_enrollment.
+    # La connexion du nouvel admin impose mfa_enrollment.
     new_client = APIClient()
     login_resp = new_client.post(
         "/api/v1/auth/login",
@@ -1032,7 +1032,7 @@ def test_recover_replace_admin_mode_revokes_old_and_keeps_bootstrap_locked(monke
     assert login_resp.status_code == 200
     assert login_resp.json()["next_step"] == "mfa_enrollment_required"
 
-    # bootstrap_internal_super_admin remains permanently locked.
+    # bootstrap_internal_super_admin reste définitivement verrouillé.
     with pytest.raises(CommandError):
         call_command(
             "bootstrap_internal_super_admin",
@@ -1045,7 +1045,7 @@ def test_recover_replace_admin_mode_revokes_old_and_keeps_bootstrap_locked(monke
 
 @pytest.mark.django_db
 def test_bootstrap_supports_stdin_and_interactive_getpass(monkeypatch):
-    """Verify --password-stdin works cleanly and interactive getpass enforces confirmation."""
+    """Vérifie --password-stdin et la confirmation interactive via getpass."""
     seed_rbac_reference_data()
     stdin_pw = "StdinStr0ngPass!2026"
     with patch("sys.stdin", io.StringIO(f"{stdin_pw}\n")):
@@ -1059,7 +1059,7 @@ def test_bootstrap_supports_stdin_and_interactive_getpass(monkeypatch):
     user = User.objects.get(email="stdin.admin@sikaid.tg")
     assert user.check_password(stdin_pw)
 
-    # Interactive getpass mismatch in replace-admin fails cleanly.
+    # Une divergence getpass interactive en mode replace-admin échoue proprement.
     monkeypatch.setenv("SIKAID_BREAK_GLASS_ENABLED", "true")
     with (
         patch("getpass.getpass", side_effect=["MismatchPass!1", "MismatchPass!2"]),

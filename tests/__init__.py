@@ -1,1 +1,1 @@
-"""Automated test suite for the SikaID backend."""
+"""Suite de tests automatisés pour le backend SikaID."""

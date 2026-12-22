@@ -1,10 +1,11 @@
-"""Base Django settings shared across all SikaID environments."""
+"""Paramètres Django de base partagés entre tous les environnements SikaID."""
 
 from pathlib import Path
 from typing import Any
 
 import environ
 from corsheaders.defaults import default_headers
+from kombu import Queue
 
 from config.settings.validators import parse_api_key_peppers
 
@@ -12,14 +13,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 env = environ.Env()
 
-# Load local .env file when present (never committed to Git).
+# Charge le fichier .env local s'il est présent (jamais commité dans Git).
 env_file = BASE_DIR / ".env"
 if env_file.is_file():
     env.read_env(env_file)
 
 
 def build_database_config(environment: environ.Env) -> dict[str, Any]:
-    """Build the default database dictionary from DATABASE_URL or POSTGRES_* vars."""
+    """Construit le dictionnaire de base par défaut depuis DATABASE_URL ou POSTGRES_*."""
     if environment("DATABASE_URL", default=""):
         db_config = environment.db("DATABASE_URL")
         db_config["CONN_MAX_AGE"] = environment.int("DB_CONN_MAX_AGE", default=60)
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.api_keys",
     "apps.audit_logs",
+    "apps.verifications",
 ]
 
 MIDDLEWARE = [
@@ -108,7 +110,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Sessions: 8h absolute cap, JSON-only serialization, explicit idle timeout handled in Step 6.
+# Sessions : plafond absolu de 8h, sérialisation JSON uniquement, inactivité en Étape 6.
 SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
 SESSION_COOKIE_AGE = 28800
 SESSION_SAVE_EVERY_REQUEST = False
@@ -128,7 +130,7 @@ PREAUTH_COOKIE_HTTPONLY = True
 PREAUTH_COOKIE_SAMESITE = "Lax"
 PREAUTH_COOKIE_SECURE = False
 
-# CORS: never allow wildcard origins on a credentialed API.
+# CORS : ne jamais autoriser les origines génériques sur une API authentifiée.
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS: list[str] = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_CREDENTIALS = True
@@ -136,12 +138,12 @@ CORS_ALLOW_HEADERS: list[str] = list(
     dict.fromkeys([*default_headers, "x-csrftoken", "content-type", "authorization"])
 )
 
-# Cryptographic settings for MFA TOTP secret storage and HMAC-SHA256 API key hashing.
+# Paramètres cryptographiques : chiffrement TOTP MFA et hachage HMAC-SHA256 des clés API.
 MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
 API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
 API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
 
-# Emails: SMTP by default; dev uses console and test uses locmem.
+# E-mails : SMTP par défaut ; console en dev et locmem en test.
 EMAIL_BACKEND: str = env(
     "EMAIL_BACKEND",
     default="django.core.mail.backends.smtp.EmailBackend",
@@ -156,9 +158,56 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Identity documents must stay in private storage, never exposed via public media URLs.
+# Les pièces d'identité restent en stockage privé, jamais exposées via des URL média.
 PRIVATE_STORAGE_ROOT = Path(
     env("PRIVATE_STORAGE_ROOT", default=str(BASE_DIR / "private_storage"))
+)
+
+# Limites de validation documentaire et politique de rétention provisoire (Phase 3A).
+VERIFICATION_MAX_DOCUMENT_BYTES: int = env.int(
+    "VERIFICATION_MAX_DOCUMENT_BYTES",
+    default=5 * 1024 * 1024,
+)
+VERIFICATION_ALLOWED_CONTENT_TYPES: tuple[str, ...] = tuple(
+    env.list(
+        "VERIFICATION_ALLOWED_CONTENT_TYPES",
+        default=["image/jpeg", "image/png", "image/webp"],
+    )
+)
+VERIFICATION_MIN_IMAGE_DIMENSION: int = env.int(
+    "VERIFICATION_MIN_IMAGE_DIMENSION",
+    default=100,
+)
+VERIFICATION_MAX_IMAGE_DIMENSION: int = env.int(
+    "VERIFICATION_MAX_IMAGE_DIMENSION",
+    default=8000,
+)
+VERIFICATION_MAX_IMAGE_PIXELS: int = env.int(
+    "VERIFICATION_MAX_IMAGE_PIXELS",
+    default=25_000_000,
+)
+# Durée de rétention provisoire (jours) ; à confirmer selon les obligations légales.
+VERIFICATION_DOCUMENT_RETENTION_DAYS: int = env.int(
+    "VERIFICATION_DOCUMENT_RETENTION_DAYS",
+    default=30,
+)
+
+# Limites d'upload Django et bornes multipart pour les vérifications (Phase 3B).
+DATA_UPLOAD_MAX_MEMORY_SIZE: int = env.int(
+    "DATA_UPLOAD_MAX_MEMORY_SIZE",
+    default=1 * 1024 * 1024,
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE: int = env.int(
+    "FILE_UPLOAD_MAX_MEMORY_SIZE",
+    default=5 * 1024 * 1024,
+)
+VERIFICATION_MAX_REQUEST_BYTES: int = env.int(
+    "VERIFICATION_MAX_REQUEST_BYTES",
+    default=11 * 1024 * 1024,
+)
+VERIFICATION_MAX_FILES_PER_REQUEST: int = env.int(
+    "VERIFICATION_MAX_FILES_PER_REQUEST",
+    default=2,
 )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -181,6 +230,8 @@ REST_FRAMEWORK: dict[str, Any] = {
         "register_email": "10/min",
         "password_reset_ip": "20/min",
         "password_reset_email": "10/min",
+        "verifications_create": env("THROTTLE_VERIFICATIONS_CREATE_RATE", default="30/min"),
+        "verifications_read": env("THROTTLE_VERIFICATIONS_READ_RATE", default="120/min"),
     },
 }
 
@@ -203,11 +254,85 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_CONCURRENCY: int = env.int("CELERY_WORKER_CONCURRENCY", default=2)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_SOFT_TIME_LIMIT: int = env.int("CELERY_TASK_SOFT_TIME_LIMIT", default=240)
 CELERY_TASK_TIME_LIMIT: int = env.int("CELERY_TASK_TIME_LIMIT", default=300)
+# visibility_timeout doit dépasser la durée maximale cumulée d'une tâche et de ses retries.
+CELERY_BROKER_VISIBILITY_TIMEOUT: int = env.int(
+    "CELERY_BROKER_VISIBILITY_TIMEOUT",
+    default=3600,
+)
+CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, Any] = {
+    "visibility_timeout": CELERY_BROKER_VISIBILITY_TIMEOUT,
+}
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_QUEUES = (
+    Queue("default", routing_key="default"),
+    Queue("verifications", routing_key="verifications"),
+    Queue("maintenance", routing_key="maintenance"),
+)
+CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
+    "apps.verifications.tasks.process_verification": {"queue": "verifications"},
+    "apps.verifications.tasks.recover_stalled_verifications": {"queue": "maintenance"},
+    "apps.verifications.tasks.purge_expired_verification_documents": {"queue": "maintenance"},
+    "apps.users.tasks.purge_expired_consumed_mfa_challenges": {"queue": "maintenance"},
+}
+
+# Traitement asynchrone des vérifications (Phase 4) : moteur, délais et plafond unique.
+VERIFICATION_ENGINE: str = env("VERIFICATION_ENGINE", default="simulated")
+VERIFICATION_TASK_SOFT_TIME_LIMIT: int = env.int("VERIFICATION_TASK_SOFT_TIME_LIMIT", default=60)
+VERIFICATION_TASK_TIME_LIMIT: int = env.int("VERIFICATION_TASK_TIME_LIMIT", default=120)
+# Plafond unique cumulé (retries Celery + rattrapages Beat) pour une vérification.
+VERIFICATION_MAX_PROCESSING_ATTEMPTS: int = env.int(
+    "VERIFICATION_MAX_PROCESSING_ATTEMPTS",
+    default=4,
+)
+VERIFICATION_RETRY_BASE_DELAY_SECONDS: int = env.int(
+    "VERIFICATION_RETRY_BASE_DELAY_SECONDS",
+    default=10,
+)
+VERIFICATION_RETRY_MAX_DELAY_SECONDS: int = env.int(
+    "VERIFICATION_RETRY_MAX_DELAY_SECONDS",
+    default=120,
+)
+VERIFICATION_STALE_PROCESSING_SECONDS: int = env.int(
+    "VERIFICATION_STALE_PROCESSING_SECONDS",
+    default=300,
+)
+VERIFICATION_STALE_PENDING_SECONDS: int = env.int(
+    "VERIFICATION_STALE_PENDING_SECONDS",
+    default=300,
+)
+VERIFICATION_PURGE_BATCH_SIZE: int = env.int("VERIFICATION_PURGE_BATCH_SIZE", default=100)
+VERIFICATION_RECOVERY_INTERVAL_SECONDS: float = env.float(
+    "VERIFICATION_RECOVERY_INTERVAL_SECONDS",
+    default=120.0,
+)
+VERIFICATION_PURGE_INTERVAL_SECONDS: float = env.float(
+    "VERIFICATION_PURGE_INTERVAL_SECONDS",
+    default=3600.0,
+)
+
+# Planification Celery Beat : exécuter STRICTEMENT une seule instance celery_beat par déploiement.
 CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "purge-expired-consumed-mfa-challenges": {
         "task": "apps.users.tasks.purge_expired_consumed_mfa_challenges",
         "schedule": 3600.0,
+        "options": {"queue": "maintenance"},
+    },
+    "recover-stalled-verifications": {
+        "task": "apps.verifications.tasks.recover_stalled_verifications",
+        "schedule": VERIFICATION_RECOVERY_INTERVAL_SECONDS,
+        "options": {"queue": "maintenance"},
+    },
+    "purge-expired-verification-documents": {
+        "task": "apps.verifications.tasks.purge_expired_verification_documents",
+        "schedule": VERIFICATION_PURGE_INTERVAL_SECONDS,
+        "options": {"queue": "maintenance"},
     },
 }
 

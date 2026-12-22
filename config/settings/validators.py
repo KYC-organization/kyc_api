@@ -1,4 +1,4 @@
-"""Validation helpers for environment-specific Django settings."""
+"""Fonctions de validation des paramètres Django spécifiques à l'environnement."""
 
 import base64
 from typing import Any
@@ -12,7 +12,7 @@ MIN_SECRET_KEY_LENGTH = 32
 
 
 def _is_weak_secret(value: str) -> bool:
-    """Return True if a secret string is empty, too short, or uses a placeholder prefix."""
+    """Retourne True si un secret est vide, trop court ou utilise un préfixe factice."""
     return (
         not value
         or len(value) < MIN_SECRET_KEY_LENGTH
@@ -21,7 +21,7 @@ def _is_weak_secret(value: str) -> bool:
 
 
 def _validate_fernet_key(mfa_encryption_key: str) -> None:
-    """Validate that MFA_ENCRYPTION_KEY is a real, non-placeholder Fernet key."""
+    """Valide que MFA_ENCRYPTION_KEY est une vraie clé Fernet non factice."""
     if not mfa_encryption_key or mfa_encryption_key.startswith(INSECURE_SECRET_PREFIXES):
         raise ImproperlyConfigured("MFA_ENCRYPTION_KEY must be set to a valid Fernet key.")
 
@@ -41,7 +41,7 @@ def _validate_fernet_key(mfa_encryption_key: str) -> None:
 
 
 def parse_api_key_peppers(raw_peppers: Any) -> dict[int, str]:
-    """Parse API_KEY_PEPPERS JSON mapping into an integer-keyed dictionary."""
+    """Analyse le mapping JSON API_KEY_PEPPERS en dictionnaire indexé par entier."""
     if not isinstance(raw_peppers, dict):
         raise ImproperlyConfigured("API_KEY_PEPPERS must be a JSON object mapping version -> key.")
 
@@ -66,7 +66,7 @@ def parse_api_key_peppers(raw_peppers: Any) -> dict[int, str]:
 
 
 def validate_production_settings(secret_key: str, allowed_hosts: list[str]) -> None:
-    """Fail fast when mandatory production security settings are missing or weak."""
+    """Échoue rapidement si les réglages sécurité de production manquent ou sont faibles."""
     if _is_weak_secret(secret_key):
         raise ImproperlyConfigured(
             "DJANGO_SECRET_KEY must be set to a strong secret (>= 32 chars) in production."
@@ -83,7 +83,7 @@ def validate_production_crypto_settings(
     api_key_peppers: dict[int, str],
     active_pepper_version: int,
 ) -> None:
-    """Fail fast when production MFA encryption or API key pepper settings are unsafe."""
+    """Échoue rapidement si le chiffrement MFA ou les peppers de clés API sont faibles."""
     _validate_fernet_key(mfa_encryption_key)
 
     if not api_key_peppers:

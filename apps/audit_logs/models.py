@@ -1,4 +1,4 @@
-"""Append-only audit log model with strict TextChoices and zero cross-app foreign keys."""
+"""Modèle de journal d'audit en ajout seul avec TextChoices stricts et sans clés étrangères."""
 
 import uuid
 
@@ -8,7 +8,7 @@ from django.utils import timezone
 
 
 class AuditActorType(models.TextChoices):
-    """Allowed actor categories for an audit log entry."""
+    """Catégories d'acteurs autorisées pour une entrée de journal d'audit."""
 
     USER = "user", "User"
     API_KEY = "api_key", "API Key"
@@ -16,7 +16,7 @@ class AuditActorType(models.TextChoices):
 
 
 class AuditOutcome(models.TextChoices):
-    """Outcome of an audited operation."""
+    """Issue d'une opération auditée."""
 
     SUCCESS = "success", "Success"
     FAILURE = "failure", "Failure"
@@ -24,7 +24,7 @@ class AuditOutcome(models.TextChoices):
 
 
 class AuditAction(models.TextChoices):
-    """Initial Phase 2 catalog of auditable security and lifecycle actions."""
+    """Catalogue initial de phase 2 des actions de sécurité et cycle de vie auditables."""
 
     AUTH_REGISTER = "auth.register", "Auth register"
     AUTH_EMAIL_VERIFIED = "auth.email_verified", "Auth email verified"
@@ -119,9 +119,27 @@ class AuditAction(models.TextChoices):
     API_KEY_EXPIRED = "api_key.expired", "API key expired"
     API_KEY_AUTH_FAILED = "api_key.auth_failed", "API key auth failed"
 
+    VERIFICATION_CREATED = "verification.created", "Verification created"
+    VERIFICATION_DOCUMENT_STORED = (
+        "verification.document_stored",
+        "Verification document stored",
+    )
+    VERIFICATION_REJECTED = "verification.rejected", "Verification rejected"
+    VERIFICATION_PROCESSING_STARTED = (
+        "verification.processing_started",
+        "Verification processing started",
+    )
+    VERIFICATION_COMPLETED = "verification.completed", "Verification completed"
+    VERIFICATION_FAILED = "verification.failed", "Verification failed"
+    VERIFICATION_RECOVERED = "verification.recovered", "Verification recovered"
+    VERIFICATION_DOCUMENTS_PURGED = (
+        "verification.documents_purged",
+        "Verification documents purged",
+    )
+
 
 class AuditLog(models.Model):
-    """Immutable append-only audit event storing raw UUIDs without foreign keys."""
+    """Événement d'audit immuable en ajout seul stockant des UUID bruts sans clés étrangères."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company_id = models.UUIDField(null=True, blank=True)

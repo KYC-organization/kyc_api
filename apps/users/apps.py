@@ -1,10 +1,10 @@
-"""Django AppConfig for the users application."""
+"""AppConfig Django pour l'application users."""
 
 from django.apps import AppConfig
 
 
 class UsersConfig(AppConfig):
-    """Configuration for the users SikaID application."""
+    """Configuration de l'application SikaID users."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.users"

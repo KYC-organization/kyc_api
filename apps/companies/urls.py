@@ -1,4 +1,4 @@
-"""URL routes for company onboarding, invitations, team, custom roles, and governance endpoints."""
+"""Routes URL pour l'onboarding, les invitations, l'équipe, les rôles et la gouvernance."""
 
 from django.urls import path
 

@@ -1,4 +1,4 @@
-"""Serializers for SikaID internal staff RBAC and internal company review endpoints."""
+"""Sérialiseurs pour le RBAC interne SikaID et la revue interne des entreprises."""
 
 from typing import Any
 
@@ -8,14 +8,14 @@ from apps.companies.models import CompanyStatus
 
 
 class InternalStaffAssignSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/internal/staff/assign."""
+    """Données d'entrée pour POST /api/v1/internal/staff/assign."""
 
     user_id = serializers.UUIDField()
     role_code = serializers.CharField(max_length=64, required=False, allow_blank=False)
     role_id = serializers.UUIDField(required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Require exactly one of role_code or role_id."""
+        """Exige exactement l'un des champs role_code ou role_id."""
         has_code = bool(attrs.get("role_code"))
         has_id = attrs.get("role_id") is not None
         if has_code == has_id:
@@ -26,13 +26,13 @@ class InternalStaffAssignSerializer(serializers.Serializer):
 
 
 class InternalStaffChangeRoleSerializer(serializers.Serializer):
-    """Input payload for POST /api/v1/internal/staff/<user_id>/change-role."""
+    """Données d'entrée pour POST /api/v1/internal/staff/<user_id>/change-role."""
 
     role_code = serializers.CharField(max_length=64, required=False, allow_blank=False)
     role_id = serializers.UUIDField(required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Require exactly one of role_code or role_id."""
+        """Exige exactement l'un des champs role_code ou role_id."""
         has_code = bool(attrs.get("role_code"))
         has_id = attrs.get("role_id") is not None
         if has_code == has_id:
@@ -43,19 +43,19 @@ class InternalStaffChangeRoleSerializer(serializers.Serializer):
 
 
 class InternalReasonSerializer(serializers.Serializer):
-    """Input payload requiring a non-empty audit reason."""
+    """Données d'entrée exigeant un motif d'audit non vide."""
 
     reason = serializers.CharField(max_length=500, allow_blank=False)
 
 
 class InternalApplicationRejectSerializer(serializers.Serializer):
-    """Input payload for rejecting an onboarding or production upgrade application."""
+    """Données d'entrée pour le refus d'un dossier d'onboarding ou de passage en production."""
 
     rejection_reason = serializers.CharField(max_length=1000, allow_blank=False)
 
 
 class InternalCompanyReactivateSerializer(serializers.Serializer):
-    """Input payload for reactivating a suspended company into sandbox or active."""
+    """Données d'entrée pour réactiver une entreprise suspendue vers sandbox ou active."""
 
     target_status = serializers.ChoiceField(
         choices=[CompanyStatus.SANDBOX, CompanyStatus.ACTIVE],
@@ -64,7 +64,7 @@ class InternalCompanyReactivateSerializer(serializers.Serializer):
 
 
 class InternalAssignmentSummarySerializer(serializers.Serializer):
-    """Output payload representing an InternalRoleAssignment record."""
+    """Données de sortie représentant un enregistrement InternalRoleAssignment."""
 
     id = serializers.UUIDField()
     user_id = serializers.UUIDField()
@@ -80,7 +80,7 @@ class InternalAssignmentSummarySerializer(serializers.Serializer):
 
 
 class InternalApplicationSummarySerializer(serializers.Serializer):
-    """Output payload representing a CompanyApplication."""
+    """Données de sortie représentant un dossier CompanyApplication."""
 
     id = serializers.UUIDField()
     company_id = serializers.UUIDField()
@@ -94,7 +94,7 @@ class InternalApplicationSummarySerializer(serializers.Serializer):
 
 
 class InternalCompanySummarySerializer(serializers.Serializer):
-    """Output payload representing a Company on internal endpoints."""
+    """Données de sortie représentant une entreprise sur les endpoints internes."""
 
     id = serializers.UUIDField()
     name = serializers.CharField()
@@ -106,7 +106,7 @@ class InternalCompanySummarySerializer(serializers.Serializer):
 
 
 class InternalApplicationReviewResponseSerializer(serializers.Serializer):
-    """Output payload for application approval/rejection endpoints."""
+    """Données de sortie pour les endpoints d'approbation et de refus de dossier."""
 
     application = InternalApplicationSummarySerializer()
     company = InternalCompanySummarySerializer()

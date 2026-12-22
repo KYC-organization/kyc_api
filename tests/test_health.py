@@ -1,4 +1,4 @@
-"""Tests for the /api/v1/health endpoint, health services, and OpenAPI schema."""
+"""Tests pour l'endpoint /api/v1/health, les services de santé et le schéma OpenAPI."""
 
 from unittest.mock import patch
 
@@ -10,7 +10,7 @@ from apps.common.services import build_health_payload, check_database_connection
 
 
 def test_build_health_payload_when_database_is_healthy() -> None:
-    """Healthy DB state produces status=ok and database=ok."""
+    """Un état sain de la base produit status=ok et database=ok."""
     payload = build_health_payload(database_ok=True)
 
     assert payload["status"] == "ok"
@@ -19,7 +19,7 @@ def test_build_health_payload_when_database_is_healthy() -> None:
 
 
 def test_build_health_payload_when_database_fails() -> None:
-    """Unhealthy DB state produces status=degraded and database=error."""
+    """Un état dégradé de la base produit status=degraded et database=error."""
     payload = build_health_payload(database_ok=False)
 
     assert payload["status"] == "degraded"
@@ -27,14 +27,14 @@ def test_build_health_payload_when_database_fails() -> None:
 
 
 def test_check_database_connection_returns_false_on_database_error() -> None:
-    """Database errors are caught cleanly and reported as False."""
+    """Les erreurs de base de données sont interceptées proprement et renvoient False."""
     with patch("apps.common.services.connection.cursor", side_effect=DatabaseError("db down")):
         assert check_database_connection() is False
 
 
 @pytest.mark.django_db
 def test_health_endpoint_returns_200_when_database_is_available(api_client) -> None:
-    """GET /api/v1/health returns HTTP 200 with structured status payload."""
+    """GET /api/v1/health retourne HTTP 200 avec une charge utile de statut structurée."""
     response = api_client.get("/api/v1/health")
 
     assert response.status_code == status.HTTP_200_OK
@@ -45,7 +45,7 @@ def test_health_endpoint_returns_200_when_database_is_available(api_client) -> N
 
 
 def test_health_endpoint_returns_503_when_database_is_unavailable(api_client) -> None:
-    """GET /api/v1/health returns HTTP 503 when database check fails."""
+    """GET /api/v1/health retourne HTTP 503 lorsque le contrôle de la base échoue."""
     with patch("apps.common.views.check_database_connection", return_value=False):
         response = api_client.get("/api/v1/health")
 
@@ -55,7 +55,7 @@ def test_health_endpoint_returns_503_when_database_is_unavailable(api_client) ->
 
 
 def test_openapi_schema_exposes_health_endpoint(api_client) -> None:
-    """GET /api/schema/ generates a valid OpenAPI document including /api/v1/health."""
+    """GET /api/schema/ génère un document OpenAPI valide incluant /api/v1/health."""
     response = api_client.get("/api/schema/", HTTP_ACCEPT="application/vnd.oai.openapi+json")
 
     assert response.status_code == status.HTTP_200_OK
@@ -63,7 +63,7 @@ def test_openapi_schema_exposes_health_endpoint(api_client) -> None:
 
 
 def test_swagger_ui_endpoint_is_accessible(api_client) -> None:
-    """GET /api/docs/ serves the Swagger UI page."""
+    """GET /api/docs/ sert la page Swagger UI."""
     response = api_client.get("/api/docs/")
 
     assert response.status_code == status.HTTP_200_OK

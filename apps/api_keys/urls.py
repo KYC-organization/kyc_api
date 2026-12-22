@@ -1,4 +1,4 @@
-"""URL routes for tenant B2B API key management endpoints."""
+"""Routes URL pour les endpoints tenant de gestion des clés API B2B."""
 
 from django.urls import path
 

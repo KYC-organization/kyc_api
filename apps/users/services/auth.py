@@ -1,4 +1,4 @@
-"""Anti-enumeration credential verification and login decision helpers (§6)."""
+"""Vérification des identifiants anti-énumération et décision de connexion (§6)."""
 
 import hashlib
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ from apps.users.services.mfa_policy import is_mfa_mandatory_for_user
 
 @dataclass(frozen=True)
 class LoginDecision:
-    """Outcome of evaluating credentials and MFA state for POST /api/v1/auth/login."""
+    """Résultat de l'évaluation des identifiants et de l'état MFA pour POST /api/v1/auth/login."""
 
     authenticated: bool
     user: User | None
@@ -29,24 +29,24 @@ class LoginDecision:
 
 @lru_cache(maxsize=1)
 def get_dummy_argon2_hash() -> str:
-    """Return a cached Argon2id dummy hash used for constant-time unknown-email checks (§6)."""
+    """Retourne un hash Argon2id factice en cache pour vérifier les emails inconnus (§6)."""
     hasher = Argon2PasswordHasher()
     return hasher.encode("sikaid-dummy-anti-enumeration-passphrase", hasher.salt())
 
 
 def hash_email_for_audit(normalized_email: str) -> str:
-    """Return the SHA-256 hex digest of a normalized email (never log raw emails on failure)."""
+    """Retourne le SHA-256 hex d'un email normalisé (ne jamais journaliser l'email brut)."""
     return hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()
 
 
 def evaluate_login_credentials(*, email: str, password: str) -> LoginDecision:
-    """Verify credentials in constant time and evaluate the 4 login cases from §6."""
+    """Vérifie les identifiants en temps constant et évalue les 4 cas de connexion du §6."""
     normalized_email = normalize_email_address(email)
     email_sha256 = hash_email_for_audit(normalized_email)
     user = User.objects.filter(email=normalized_email).first()
 
     if user is None:
-        # Constant-time Argon2id verification to prevent email enumeration via timing.
+        # Vérification Argon2id en temps constant pour empêcher l'énumération d'emails par timing.
         Argon2PasswordHasher().verify(password, get_dummy_argon2_hash())
         return LoginDecision(
             authenticated=False,

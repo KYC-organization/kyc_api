@@ -1,4 +1,4 @@
-"""PostgreSQL 16 + Redis tests for Étape 7A: register, verify-email, password-reset, onboarding."""
+"""Tests PostgreSQL 16 + Redis (Étape 7A) : inscription, email, reset mot de passe, onboarding."""
 
 import json
 import logging
@@ -68,21 +68,21 @@ ONBOARDING_PAYLOAD = {
 
 
 def _extract_token_from_email(body: str) -> str:
-    """Extract the URL-safe token line from a verification or password reset email body."""
+    """Extrait la ligne contenant le jeton URL-safe d'un email de vérification ou reset."""
     match = re.search(r"\n\n([A-Za-z0-9_-]{32,})\n", body)
     assert match is not None, f"Token not found in email body: {body!r}"
     return match.group(1)
 
 
 def _totp_code(secret: str, *, step_offset: int = 0) -> str:
-    """Generate a valid 6-digit TOTP code at the requested 30-second step offset."""
+    """Génère un code TOTP valide à 6 chiffres au décalage de 30 secondes demandé."""
     now_ts = int(timezone.now().timestamp())
     ts = ((now_ts // MFA_TOTP_INTERVAL_SECONDS) + step_offset) * MFA_TOTP_INTERVAL_SECONDS
     return pyotp.TOTP(secret, interval=MFA_TOTP_INTERVAL_SECONDS).at(ts)
 
 
 def _create_verified_user(prefix: str, *, password: str = "StrongPass!2026") -> User:
-    """Create a persisted active user with verified email."""
+    """Crée en base un utilisateur actif dont l'email est vérifié."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@sikaid.tg",
         password=password,
@@ -91,7 +91,7 @@ def _create_verified_user(prefix: str, *, password: str = "StrongPass!2026") -> 
 
 
 # ---------------------------------------------------------------------------
-# 1. Registration, Argon2id hashing, email verification & anti-enumeration
+# 1. Inscription, hachage Argon2id, vérification email et anti-énumération
 # ---------------------------------------------------------------------------
 
 
@@ -100,14 +100,16 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     django_capture_on_commit_callbacks,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Register validates password, hashes Argon2id, verifies email, and prevents enumeration."""
+    """L'inscription valide le mot de passe, hache en Argon2id, vérifie et anti-énumère."""
     cache.clear()
     mail.outbox.clear()
     client = APIClient()
-    email = f"founder-{uuid.uuid4().hex[:8]}@sikaid.tg"
-    strong_password = "SikaID!Founder2026#Strong"
+    # Valeurs fixes sans ressemblance entre l'email/nom et le mot de passe pour rester
+    # déterministe face à UserAttributeSimilarityValidator (un hex aléatoire dépassait 0.7).
+    email = "founder-register-01@sikaid.tg"
+    strong_password = "V3ry!C0mpl3x#9847_Pass"
 
-    # Weak password rejected with 400 INVALID_PASSWORD.
+    # Un mot de passe faible est rejeté avec 400 INVALID_PASSWORD.
     weak_resp = client.post(
         "/api/v1/auth/register",
         {"email": email, "password": "123"},
@@ -117,7 +119,7 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     assert weak_resp.json()["code"] == "INVALID_PASSWORD"
     assert not User.objects.filter(email=email).exists()
 
-    # Valid registration under Argon2id hasher creates unverified user + 24h SHA-256 token.
+    # Une inscription valide en Argon2id crée un compte non vérifié et un jeton SHA-256 24h.
     with (
         caplog.at_level(logging.DEBUG),
         override_settings(
@@ -150,7 +152,7 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     assert len(token_row.token_hash) == 64
     assert token_row.expires_at >= timezone.now() + timedelta(hours=23, minutes=55)
 
-    # Anti-enumeration: registering the same email returns the exact same 202 and sends no email.
+    # Anti-énumération : réinscrire le même email renvoie le même 202 sans envoyer d'email.
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True) as dup_callbacks:
         dup_resp = client.post(
@@ -168,7 +170,7 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     ):
         assert user.check_password(strong_password)
 
-    # Verify email succeeds once, then rejects replay with 400.
+    # La vérification d'email réussit une fois puis rejette tout rejeu en 400.
     verify_resp = client.post(
         "/api/v1/auth/verify-email",
         {"token": raw_token},
@@ -186,9 +188,9 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     assert replay_resp.status_code == 400
     assert replay_resp.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
-    # Expired verification token is rejected with 400.
+    # Un jeton de vérification expiré est rejeté en 400.
     expired_user = User.objects.create_user(
-        email=f"expired-{uuid.uuid4().hex[:8]}@sikaid.tg",
+        email="expired-register-01@sikaid.tg",
         password=strong_password,
         is_email_verified=False,
     )
@@ -208,7 +210,7 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
     assert expired_resp.status_code == 400
     assert expired_resp.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
-    # Zero password, raw token, or raw email in logs or AuditLog.
+    # Aucun mot de passe, jeton brut ni email brut dans les logs ou AuditLog.
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "outcome", "metadata")))
     for sensitive in (strong_password, raw_token, email):
         assert sensitive not in caplog.text
@@ -217,12 +219,12 @@ def test_register_argon2id_verify_email_anti_enumeration_and_zero_secret_leaks(
 
 @pytest.mark.django_db
 def test_register_throttling_enforced_by_email_and_ip() -> None:
-    """Register endpoint throttles repeated attempts per normalized email and per IP."""
+    """L'endpoint d'inscription limite les tentatives répétées par email normalisé et par IP."""
     cache.clear()
     client = APIClient()
     target_email = f"throttle-reg-{uuid.uuid4().hex[:8]}@sikaid.tg"
 
-    # Normalized email throttle (10/min across distinct IPs with case/whitespace variants).
+    # Limite par email normalisé (10/min sur IP distinctes avec variantes casse/espaces).
     email_statuses: list[int] = []
     for idx in range(11):
         variant = f"  {target_email.lower()} " if idx % 2 == 0 else target_email.upper()
@@ -236,7 +238,7 @@ def test_register_throttling_enforced_by_email_and_ip() -> None:
     assert email_statuses[:10] == [202] * 10
     assert email_statuses[10] == 429
 
-    # IP throttle (20/min across distinct emails from a single client IP).
+    # Limite par IP (20/min sur des emails distincts depuis une même IP cliente).
     cache.clear()
     ip_statuses: list[int] = []
     for idx in range(21):
@@ -255,7 +257,7 @@ def test_register_throttling_enforced_by_email_and_ip() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 2. Password reset (§3.6): anti-enumeration, 30-min TTL, session_nonce rotation
+# 2. Réinitialisation de mot de passe (§3.6) : anti-énumération, TTL 30 min, nonce
 # ---------------------------------------------------------------------------
 
 
@@ -264,13 +266,13 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     django_capture_on_commit_callbacks,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Password reset hides unknown emails, enforces 30m TTL, and invalidates all sessions."""
+    """Le reset masque les emails inconnus, impose un TTL 30 min et invalide les sessions."""
     cache.clear()
     mail.outbox.clear()
     user = _create_verified_user("pw-reset", password="OldPassword!2026")
     original_nonce = user.session_nonce
 
-    # Open an active Django session on Device A before password reset.
+    # Ouvre une session Django active sur l'appareil A avant la réinitialisation.
     device_a = APIClient()
     assert (
         device_a.post(
@@ -282,7 +284,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     )
 
     anon_client = APIClient()
-    # Unknown email -> identical 202, zero email dispatched, raw email never in AuditLog.
+    # Email inconnu -> 202 identique, aucun email envoyé, jamais d'email brut en AuditLog.
     unknown_email = f"unknown-{uuid.uuid4().hex[:8]}@sikaid.tg"
     with django_capture_on_commit_callbacks(execute=True) as unknown_cbs:
         unknown_resp = anon_client.post(
@@ -294,7 +296,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     assert len(unknown_cbs) == 0
     assert len(mail.outbox) == 0
 
-    # Existing email -> identical 202, 30-minute SHA-256 token + email via Celery on_commit.
+    # Email existant -> 202 identique, jeton SHA-256 30 min + email via Celery on_commit.
     new_password = "NewSikaPassword!2026#Reset"
     with (
         caplog.at_level(logging.DEBUG),
@@ -315,7 +317,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     assert token_obj.token_hash != raw_reset_token
     assert timedelta(minutes=29) <= (token_obj.expires_at - timezone.now()) <= timedelta(minutes=31)
 
-    # Confirm password reset rotates session_nonce and invalidates Device A's session.
+    # La confirmation tourne session_nonce et invalide la session de l'appareil A.
     with caplog.at_level(logging.DEBUG):
         confirm_resp = anon_client.post(
             "/api/v1/auth/password-reset/confirm",
@@ -329,7 +331,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     assert user.password_changed_at is not None
     assert user.check_password(new_password)
 
-    # Device A's old session is immediately rejected on authenticated endpoints.
+    # L'ancienne session de l'appareil A est immédiatement rejetée sur les endpoints privés.
     stale_attempt = device_a.post(
         "/api/v1/onboarding/applications",
         ONBOARDING_PAYLOAD,
@@ -337,7 +339,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     )
     assert stale_attempt.status_code in (401, 403)
 
-    # Replaying the reset token fails with 400.
+    # Rejouer le jeton de réinitialisation échoue en 400.
     replay = anon_client.post(
         "/api/v1/auth/password-reset/confirm",
         {"token": raw_reset_token, "new_password": "AnotherNewPassword!2026"},
@@ -346,7 +348,7 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
     assert replay.status_code == 400
     assert replay.json()["code"] == "INVALID_OR_EXPIRED_TOKEN"
 
-    # Zero plaintext password, reset token, or unknown raw email in logs or AuditLog.
+    # Aucun mot de passe, jeton de reset ni email inconnu en clair dans logs ou AuditLog.
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "outcome", "metadata")))
     for sensitive in (new_password, raw_reset_token, unknown_email):
         assert sensitive not in caplog.text
@@ -354,13 +356,13 @@ def test_password_reset_anti_enumeration_expiry_and_session_nonce_invalidation(
 
 
 # ---------------------------------------------------------------------------
-# 3. Onboarding (§7.1): email gate, atomicity, 4 system roles, 3 MFA cases + Redis outage
+# 3. Onboarding (§7.1) : garde email, atomicité, 4 rôles système, 3 cas MFA et panne Redis
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_onboarding_rejects_unverified_email_and_rolls_back_atomically_on_failure() -> None:
-    """Unverified email returns 403; any mid-transaction error creates zero objects."""
+    """Un email non vérifié renvoie 403 ; une erreur en transaction ne crée aucun objet."""
     cache.clear()
     unverified = User.objects.create_user(
         email=f"unverified-{uuid.uuid4().hex[:8]}@sikaid.tg",
@@ -382,7 +384,7 @@ def test_onboarding_rejects_unverified_email_and_rolls_back_atomically_on_failur
     assert denied.json()["code"] == "EMAIL_NOT_VERIFIED"
     assert Company.objects.count() == 0
 
-    # Verify single atomic transaction: simulated failure on CompanyApplication rolls back all.
+    # Vérifie l'atomicité : une panne simulée sur CompanyApplication annule toute la création.
     unverified.is_email_verified = True
     unverified.save(update_fields=["is_email_verified"])
     nonce_before = unverified.session_nonce
@@ -404,7 +406,7 @@ def test_onboarding_rejects_unverified_email_and_rolls_back_atomically_on_failur
 
 @pytest.mark.django_db
 def test_onboarding_case_1_mfa_enabled_and_verified_in_session_and_four_system_roles() -> None:
-    """Case 1: preserves session, returns awaiting_validation, creates 4 roles & unique slugs."""
+    """Cas 1 : préserve la session, renvoie awaiting_validation, crée 4 rôles et slugs uniques."""
     cache.clear()
     user = _create_verified_user("case1-founder")
     secret = generate_totp_secret()
@@ -448,19 +450,19 @@ def test_onboarding_case_1_mfa_enabled_and_verified_in_session_and_four_system_r
     assert body["mfa_challenge_started"] is False
     assert settings.PREAUTH_COOKIE_NAME not in resp.cookies
 
-    # Session and session_nonce remain intact in Case 1.
+    # La session et session_nonce restent intacts dans le Cas 1.
     user.refresh_from_db()
     assert user.session_nonce == nonce_before
     assert client.session.session_key == session_key_before
 
     company = Company.objects.get(pk=body["company_id"])
-    assert company.slug == "sika-finance-togo"  # Server-generated, client slug ignored.
+    assert company.slug == "sika-finance-togo"  # Généré côté serveur, slug client ignoré.
     application = CompanyApplication.objects.get(pk=body["application_id"])
     assert application.application_type == CompanyApplicationType.ONBOARDING
     assert application.status == CompanyApplicationStatus.SUBMITTED
     assert application.submitted_by == user
 
-    # Verify the 4 tenant system roles and their exact RolePermission assignments.
+    # Vérifie les 4 rôles système tenant et leurs affectations exactes de RolePermission.
     roles = {role.code: role for role in Role.objects.filter(company=company)}
     assert set(roles.keys()) == {"owner", "admin", "analyst", "viewer"}
     assert all(
@@ -497,7 +499,7 @@ def test_onboarding_case_1_mfa_enabled_and_verified_in_session_and_four_system_r
     assert membership.role == roles["owner"]
     assert membership.status == MembershipStatus.ACTIVE
 
-    # Second company with identical name gets a distinct unique server-generated slug.
+    # Une seconde entreprise homonyme reçoit un slug serveur unique et distinct.
     second_resp = client.post("/api/v1/onboarding/applications", ONBOARDING_PAYLOAD, format="json")
     assert second_resp.status_code == 201
     second_company = Company.objects.get(pk=second_resp.json()["company_id"])
@@ -509,11 +511,11 @@ def test_onboarding_case_1_mfa_enabled_and_verified_in_session_and_four_system_r
 def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Case 2: has_enabled_mfa=True without mfa_verified_at -> mfa_verify or relogin fallback."""
+    """Cas 2 : has_enabled_mfa=True sans mfa_verified_at -> mfa_verify ou fallback relogin."""
     cache.clear()
     user = _create_verified_user("case2-nominal")
     client = APIClient()
-    # Login BEFORE MFA is enabled -> session without mfa_verified_at.
+    # Connexion AVANT activation de la MFA -> session sans mfa_verified_at.
     assert (
         client.post(
             "/api/v1/auth/login",
@@ -524,7 +526,7 @@ def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
     )
     assert "mfa_verified_at" not in client.session
 
-    # Simulate abnormal state where UserMFA is enabled without mfa_verified_at in session.
+    # Simule un état anormal où UserMFA est actif sans mfa_verified_at dans la session.
     secret = generate_totp_secret()
     UserMFA.objects.create(
         user=user,
@@ -534,7 +536,7 @@ def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
     )
     nonce_before = user.session_nonce
 
-    # Case 2 nominal -> 201, mfa_verification_required, session purged, 300s mfa_verify cookie.
+    # Cas 2 nominal -> 201, mfa_verification_required, session purgée, cookie 300 s.
     resp = client.post("/api/v1/onboarding/applications", ONBOARDING_PAYLOAD, format="json")
     assert resp.status_code == 201
     body = resp.json()
@@ -556,7 +558,7 @@ def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
     assert redis_data["session_nonce"] == str(user.session_nonce)
     assert redis_data["expires_at"] - redis_data["created_at"] == 300
 
-    # User completes mfa/verify seamlessly with the issued sikaid_preauth cookie.
+    # L'utilisateur termine mfa/verify directement avec le cookie sikaid_preauth émis.
     verify_resp = client.post(
         "/api/v1/auth/mfa/verify",
         {"code": _totp_code(secret, step_offset=0)},
@@ -565,7 +567,7 @@ def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
     assert verify_resp.status_code == 200
     assert isinstance(client.session["mfa_verified_at"], int)
 
-    # Case 2 Redis outage -> 201 relogin_for_mfa_verification, no cookie, WARNING logged.
+    # Cas 2 panne Redis -> 201 relogin_for_mfa_verification, sans cookie, WARNING loggué.
     user2 = _create_verified_user("case2-outage")
     client2 = APIClient()
     client2.post(
@@ -602,7 +604,7 @@ def test_onboarding_case_2_defense_in_depth_nominal_and_redis_outage(
 def test_onboarding_case_3_no_mfa_nominal_and_redis_outage(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Case 3: has_enabled_mfa=False -> mfa_enrollment (600s) or relogin_for_mfa_enrollment."""
+    """Cas 3 : has_enabled_mfa=False -> mfa_enrollment (600s) ou relogin_for_mfa_enrollment."""
     cache.clear()
     user = _create_verified_user("case3-nominal")
     client = APIClient()
@@ -637,7 +639,7 @@ def test_onboarding_case_3_no_mfa_nominal_and_redis_outage(
     assert redis_data["session_nonce"] == str(user.session_nonce)
     assert redis_data["expires_at"] - redis_data["created_at"] == 600
 
-    # User immediately completes mfa/enroll -> mfa/confirm with the issued cookie.
+    # L'utilisateur termine immédiatement mfa/enroll -> mfa/confirm avec le cookie émis.
     enroll_resp = client.post("/api/v1/auth/mfa/enroll")
     assert enroll_resp.status_code == 200
     confirm_resp = client.post(
@@ -648,7 +650,7 @@ def test_onboarding_case_3_no_mfa_nominal_and_redis_outage(
     assert confirm_resp.status_code == 200
     assert isinstance(client.session["mfa_verified_at"], int)
 
-    # Case 3 Redis outage -> 201 relogin_for_mfa_enrollment, no cookie, WARNING logged, recovers.
+    # Cas 3 panne Redis -> 201 relogin_for_mfa_enrollment, sans cookie, WARNING, puis reprise.
     user2 = _create_verified_user("case3-outage")
     client2 = APIClient()
     client2.post(
@@ -674,7 +676,7 @@ def test_onboarding_case_3_no_mfa_nominal_and_redis_outage(
     assert Company.objects.filter(pk=outage_body["company_id"]).exists()
     assert "relogin_for_mfa_enrollment" in caplog.text
 
-    # Recovery after Redis comes back: fresh login issues mfa_enrollment_required.
+    # Reprise au retour de Redis : une nouvelle connexion renvoie mfa_enrollment_required.
     relogin = client2.post(
         "/api/v1/auth/login",
         {"email": user2.email, "password": "StrongPass!2026"},

@@ -47,7 +47,7 @@ services:
       - .env
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:
-      # Bind only to loopback on the host machine.
+      # Expose le port uniquement sur l'interface locale de la machine hôte.
       - "127.0.0.1:8000:8000"
     volumes:
       - .:/app
@@ -67,10 +67,51 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    command: ["celery", "-A", "config", "worker", "--loglevel=info"]
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=info",
+        "-Q",
+        "default,verifications,maintenance",
+        "--concurrency=${CELERY_WORKER_CONCURRENCY:-2}",
+      ]
     volumes:
       - .:/app
+      # Le worker a besoin de private_storage pour lire les documents et purger les fichiers expirés.
       - private_storage:/app/private_storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sikaid_internal
+
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    # IMPORTANT : ne lancer STRICTEMENT qu'une seule instance celery_beat par environnement
+    # (sinon les tâches périodiques de rattrapage et de purge seraient planifiées en double).
+    # Le fichier de planning reste dans /tmp pour éviter de polluer le dépôt monté sur /app.
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/tmp/celerybeat-schedule",
+      ]
+    volumes:
+      - .:/app
+      # Aucun montage private_storage : Beat ne fait que publier des tâches vers Redis.
     depends_on:
       db:
         condition: service_healthy

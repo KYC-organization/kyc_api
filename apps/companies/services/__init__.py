@@ -1,1 +1,1 @@
-"""Domain services for companies, RBAC reference seeding, and access control."""
+"""Services métier pour les entreprises, le seed RBAC et le contrôle d'accès."""

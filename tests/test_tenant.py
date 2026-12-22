@@ -1,4 +1,4 @@
-"""PostgreSQL 16 + Redis tests for Étape 7B: tenant RBAC, invites, team, transfer, close, keys."""
+"""Tests PostgreSQL 16 + Redis (Étape 7B) : RBAC tenant, invitations, équipe, clôture, clés."""
 
 import ast
 import json
@@ -38,12 +38,12 @@ from apps.users.services.mfa import encrypt_totp_secret, generate_totp_secret
 
 
 def _totp_code(secret: str) -> str:
-    """Return the current valid 6-digit TOTP code."""
+    """Retourne le code TOTP valide à 6 chiffres courant."""
     return pyotp.TOTP(secret).now()
 
 
 def _create_user(prefix: str, *, password: str = "StrongPass!2026", verified: bool = True) -> User:
-    """Create a test user with unique normalized email."""
+    """Crée un utilisateur de test avec un email normalisé unique."""
     return User.objects.create_user(
         email=f"{prefix}-{uuid.uuid4().hex[:8]}@sikaid.tg",
         password=password,
@@ -53,7 +53,7 @@ def _create_user(prefix: str, *, password: str = "StrongPass!2026", verified: bo
 
 
 def _enable_mfa(user: User) -> str:
-    """Enable TOTP MFA on a user and return the plaintext secret for test verification."""
+    """Active la MFA TOTP sur un utilisateur et retourne le secret en clair pour les tests."""
     secret = generate_totp_secret()
     UserMFA.objects.create(
         user=user,
@@ -70,7 +70,7 @@ def _login_client(
     password: str = "StrongPass!2026",
     totp_secret: str | None = None,
 ) -> APIClient:
-    """Authenticate an APIClient via login (and mfa/verify when totp_secret is provided)."""
+    """Authentifie un APIClient via login (et mfa/verify si totp_secret est fourni)."""
     client = APIClient()
     login_resp = client.post(
         "/api/v1/auth/login",
@@ -96,7 +96,7 @@ def _create_company_with_owner(
     *,
     status: str = CompanyStatus.ACTIVE,
 ) -> tuple[Company, dict[str, Role], User, Membership, APIClient, str]:
-    """Create a company, its 4 system roles, and an MFA-authenticated Owner."""
+    """Crée une entreprise, ses 4 rôles système et un Owner authentifié avec MFA."""
     company = Company.objects.create(
         name=name,
         slug=f"co-{uuid.uuid4().hex[:10]}",
@@ -117,27 +117,27 @@ def _create_company_with_owner(
 
 
 def _extract_invitation_token(email_body: str) -> str:
-    """Extract the raw invitation token from the outgoing email body."""
+    """Extrait le jeton d'invitation brut du corps de l'email envoyé."""
     match = re.search(r"\) : ([A-Za-z0-9_-]+)", email_body)
     assert match is not None, f"Invitation token not found in email body: {email_body!r}"
     return match.group(1)
 
 
 # ---------------------------------------------------------------------------
-# 1. Cross-tenant isolation across ALL endpoints + real-time RBAC + MFA gate
+# 1. Isolation inter-tenants sur TOUS les endpoints + RBAC temps réel + garde MFA
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_cross_tenant_isolation_uniform_403_realtime_rbac_and_mfa_gate() -> None:
-    """Every tenant endpoint isolates cross-tenant access uniformly and re-evaluates RBAC live."""
+    """Chaque endpoint tenant isole l'accès inter-tenants et réévalue le RBAC en direct."""
     cache.clear()
     company_a, roles_a, _owner_a, _mem_a, client_a, _ = _create_company_with_owner("Tenant A")
     company_b, roles_b, _owner_b, mem_b, _client_b, _ = _create_company_with_owner("Tenant B")
     fake_company_id = uuid.uuid4()
     fake_obj_id = uuid.uuid4()
 
-    # Create real objects inside Company B so cross-tenant IDs exist in DB.
+    # Crée de vrais objets dans l'entreprise B pour que les IDs inter-tenants existent en base.
     inv_b = Invitation.objects.create(
         company=company_b,
         email="invitee-b@sikaid.tg",
@@ -208,7 +208,7 @@ def test_cross_tenant_isolation_uniform_403_realtime_rbac_and_mfa_gate() -> None
         assert resp_b.json() == resp_fake.json()
         assert resp_b.json()["code"] == "TENANT_ACCESS_DENIED"
 
-    # Real-time RBAC re-evaluation: demoting Admin to Viewer revokes roles.manage immediately.
+    # Réévaluation RBAC temps réel : rétrograder Admin en Viewer retire roles.manage aussitôt.
     admin_user = _create_user("admin-live")
     admin_secret = _enable_mfa(admin_user)
     admin_mem = Membership.objects.create(
@@ -225,7 +225,7 @@ def test_cross_tenant_isolation_uniform_403_realtime_rbac_and_mfa_gate() -> None
     )
     assert ok_role.status_code == 201
 
-    # Demote to Viewer in DB; next request MUST immediately be rejected with 403.
+    # Rétrograde en Viewer en base ; la requête suivante DOIT être rejetée en 403.
     admin_mem.role = roles_a["viewer"]
     admin_mem.save(update_fields=["role"])
     denied_role = admin_client.post(
@@ -236,7 +236,7 @@ def test_cross_tenant_isolation_uniform_403_realtime_rbac_and_mfa_gate() -> None
     assert denied_role.status_code == 403
     assert denied_role.json()["code"] == "TENANT_ACCESS_DENIED"
 
-    # Viewer without MFA can read members; Owner without mfa_verified_at is blocked by MFA gate.
+    # Viewer sans MFA lit les membres ; Owner sans mfa_verified_at est bloqué par la garde MFA.
     viewer = _create_user("viewer-nomfa")
     Membership.objects.create(
         user=viewer,
@@ -256,7 +256,7 @@ def test_cross_tenant_isolation_uniform_403_realtime_rbac_and_mfa_gate() -> None
 
 
 # ---------------------------------------------------------------------------
-# 2. Invitations lifecycle, status gates, and removed-membership reactivation (§5.2)
+# 2. Cycle de vie des invitations, gardes statut et réactivation de membre retiré (§5.2)
 # ---------------------------------------------------------------------------
 
 
@@ -265,14 +265,14 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     django_capture_on_commit_callbacks,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Invitations require sandbox/active, reactivate removed Memberships, and enforce MFA."""
+    """Les invitations exigent sandbox/active, réactivent un Membership retiré et la MFA."""
     cache.clear()
     mail.outbox.clear()
     company, roles, _owner, _owner_mem, owner_client, _ = _create_company_with_owner(
         "Invite Corp", status=CompanyStatus.SANDBOX
     )
 
-    # Blocked in pending_validation and suspended.
+    # Bloqué en pending_validation et suspended.
     for blocked_status in (CompanyStatus.PENDING_VALIDATION, CompanyStatus.SUSPENDED):
         company.status = blocked_status
         company.save(update_fields=["status"])
@@ -285,7 +285,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     company.status = CompanyStatus.SANDBOX
     company.save(update_fields=["status"])
 
-    # Create & revoke a pending invitation.
+    # Crée puis révoque une invitation en attente.
     with django_capture_on_commit_callbacks(execute=True):
         rev_create = owner_client.post(
             f"/api/v1/companies/{company.id}/invitations",
@@ -302,7 +302,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     assert rev_resp.status_code == 200
     assert rev_resp.json()["status"] == InvitationStatus.REVOKED
 
-    # Revoked token cannot be accepted.
+    # Un jeton révoqué ne peut pas être accepté.
     rev_user = _create_user("revoke-user")
     rev_user.email = "revoke-me@sikaid.tg"
     rev_user.save(update_fields=["email"])
@@ -314,7 +314,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
         == 400
     )
 
-    # Nominal invite -> accept as Viewer -> remove -> re-invite as Admin (no MFA) -> reactivate!
+    # Invitation -> acceptation Viewer -> retrait -> ré-invitation Admin sans MFA -> réactivé !
     target_user = _create_user("reinvite-member")
     mail.outbox.clear()
     with (
@@ -337,7 +337,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     assert accept1.json()["session_invalidated"] is False
     original_membership_id = accept1.json()["membership_id"]
 
-    # Remove the member.
+    # Retire le membre.
     rem_resp = owner_client.delete(
         f"/api/v1/companies/{company.id}/members/{original_membership_id}",
         {"reason": "offboarding"},
@@ -346,7 +346,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     assert rem_resp.status_code == 200
     assert rem_resp.json()["status"] == MembershipStatus.REMOVED
 
-    # Re-invite the SAME removed user as Admin (privileged role, user has NO MFA).
+    # Ré-invite le MÊME utilisateur retiré comme Admin (rôle privilégié, sans MFA).
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         inv2 = owner_client.post(
@@ -361,7 +361,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
     accept2 = target_client.post("/api/v1/invitations/accept", {"token": token2}, format="json")
     assert accept2.status_code == 200
     body2 = accept2.json()
-    assert body2["membership_id"] == original_membership_id  # Reactivated IN PLACE!
+    assert body2["membership_id"] == original_membership_id  # Réactivé SUR PLACE !
     assert body2["reactivated"] is True
     assert body2["session_invalidated"] is True
     assert body2["mfa_enrollment_required"] is True
@@ -376,7 +376,7 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
         target_id=membership.id,
     ).exists()
 
-    # Session was invalidated & session_nonce rotated -> login forces mfa_enrollment (§3.5).
+    # Session invalidée et session_nonce tourné -> la connexion impose mfa_enrollment (§3.5).
     target_user.refresh_from_db()
     assert target_user.session_nonce != nonce_before
     assert target_client.get(f"/api/v1/companies/{company.id}/members").status_code in (401, 403)
@@ -400,13 +400,13 @@ def test_invitations_lifecycle_status_gates_and_removed_membership_reactivation(
 
 
 # ---------------------------------------------------------------------------
-# 3. Team & Custom Roles: non-escalation, last Owner, promotion MFA flow (§5.2)
+# 3. Équipe et rôles personnalisés : non-escalade, dernier Owner, promotion MFA (§5.2)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() -> None:
-    """Enforce non-escalation, last-Owner protection, custom role guards, and MFA promotion."""
+    """Applique non-escalade, protection du dernier Owner, gardes rôles et promotion MFA."""
     cache.clear()
     company, roles, _owner, owner_mem, owner_client, _ = _create_company_with_owner("RBAC Corp")
 
@@ -429,7 +429,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
     viewer_client = _login_client(viewer)
     assert viewer_client.get(f"/api/v1/companies/{company.id}/members").status_code == 200
 
-    # Last active Owner CANNOT be demoted or removed.
+    # Le dernier Owner actif NE PEUT PAS être rétrogradé ni retiré.
     demote_last = owner_client.patch(
         f"/api/v1/companies/{company.id}/members/{owner_mem.id}/role",
         {"role_id": str(roles["admin"].id)},
@@ -444,7 +444,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
     assert remove_last.status_code == 409
     assert remove_last.json()["code"] == "LAST_OWNER_PROTECTED"
 
-    # Admin CANNOT assign Owner/Admin, edit self, edit Owner, or edit another Admin.
+    # Un Admin NE PEUT PAS assigner Owner/Admin ni s'éditer, éditer Owner ou un autre Admin.
     for target_id, target_role in (
         (viewer_mem.id, roles["admin"].id),
         (viewer_mem.id, roles["owner"].id),
@@ -468,7 +468,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
         == 403
     )
 
-    # Custom role strict non-escalation: owner-exclusive and internal permissions rejected.
+    # Non-escalade stricte sur rôle personnalisé : permissions Owner et internes rejetées.
     for bad_perm in ("company.close", "members.manage_owners", "internal.companies.read"):
         bad_role = owner_client.post(
             f"/api/v1/companies/{company.id}/roles",
@@ -478,7 +478,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
         assert bad_role.status_code == 403
         assert bad_role.json()["code"] == "ROLE_ESCALATION_FORBIDDEN"
 
-    # Protected system role cannot be updated or deleted.
+    # Un rôle système protégé ne peut être ni modifié ni supprimé.
     assert (
         owner_client.patch(
             f"/api/v1/companies/{company.id}/roles/{roles['viewer'].id}",
@@ -494,7 +494,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
         == 403
     )
 
-    # Create valid custom role, assign to viewer, prove in-use delete blocked (409), then delete.
+    # Crée un rôle perso, l'assigne au viewer, prouve le blocage 409 si utilisé, puis supprime.
     custom_resp = admin_client.post(
         f"/api/v1/companies/{company.id}/roles",
         {"name": "Compliance Auditor", "permissions": ["company.read", "audit_logs.read"]},
@@ -515,7 +515,7 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
     assert in_use_del.status_code == 409
     assert in_use_del.json()["code"] == "ROLE_IN_USE"
 
-    # Owner promotes viewer (no MFA) -> Admin: rotates session_nonce and forces mfa_enrollment.
+    # L'Owner promeut viewer (sans MFA) -> Admin : tourne session_nonce et impose MFA.
     viewer_nonce_before = viewer.session_nonce
     promote = owner_client.patch(
         f"/api/v1/companies/{company.id}/members/{viewer_mem.id}/role",
@@ -528,13 +528,13 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
     assert viewer.session_nonce != viewer_nonce_before
     assert viewer_client.get(f"/api/v1/companies/{company.id}/members").status_code in (401, 403)
 
-    # Unused custom role can now be deleted cleanly.
+    # Le rôle personnalisé inutilisé peut désormais être supprimé proprement.
     assert (
         admin_client.delete(f"/api/v1/companies/{company.id}/roles/{custom_role_id}").status_code
         == 204
     )
 
-    # Promoted user completes login -> mfa/enroll -> mfa/confirm -> Admin access unlocked.
+    # L'utilisateur promu termine login -> mfa/enroll -> mfa/confirm -> accès Admin ouvert.
     relogin = viewer_client.post(
         "/api/v1/auth/login",
         {"email": viewer.email, "password": "StrongPass!2026"},
@@ -552,13 +552,13 @@ def test_team_non_escalation_last_owner_custom_roles_and_promotion_mfa_flow() ->
 
 
 # ---------------------------------------------------------------------------
-# 4. Ownership transfer (§5.5) & Company closure (§7.2)
+# 4. Transfert de propriété (§5.5) et clôture d'entreprise (§7.2)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None:
-    """Verify §5.5 self-transfer, TARGET_ALREADY_OWNER, rollback, and target MFA enforcement."""
+    """Vérifie §5.5 : auto-transfert, TARGET_ALREADY_OWNER, rollback et MFA cible."""
     cache.clear()
     company, roles, owner, owner_mem, owner_client, _ = _create_company_with_owner("Transfer Corp")
 
@@ -572,7 +572,7 @@ def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None
     )
     viewer_client = _login_client(viewer)
 
-    # Self-transfer -> 400.
+    # Auto-transfert -> 400.
     self_resp = owner_client.post(
         f"/api/v1/companies/{company.id}/transfer-ownership",
         {"target_membership_id": str(owner_mem.id)},
@@ -581,7 +581,7 @@ def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None
     assert self_resp.status_code == 400
     assert self_resp.json()["code"] == "INVALID_OWNERSHIP_TRANSFER"
 
-    # Target already Owner -> 409 TARGET_ALREADY_OWNER.
+    # Cible déjà Owner -> 409 TARGET_ALREADY_OWNER.
     already_resp = owner_client.post(
         f"/api/v1/companies/{company.id}/transfer-ownership",
         {"target_membership_id": str(co_owner_mem.id)},
@@ -590,7 +590,7 @@ def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None
     assert already_resp.status_code == 409
     assert already_resp.json()["code"] == "TARGET_ALREADY_OWNER"
 
-    # Full atomic rollback on mid-transaction failure: neither role nor session_nonce changes.
+    # Rollback atomique complet sur panne en transaction : ni rôle ni session_nonce modifiés.
     viewer_nonce = viewer.session_nonce
     with (
         patch(
@@ -611,7 +611,7 @@ def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None
     assert viewer_mem.role == roles["viewer"]
     assert viewer.session_nonce == viewer_nonce
 
-    # Nominal transfer -> viewer becomes Owner, ex-Owner becomes Admin, viewer session invalidated.
+    # Transfert nominal -> viewer devient Owner, ex-Owner Admin, session viewer invalidée.
     ok = owner_client.post(
         f"/api/v1/companies/{company.id}/transfer-ownership",
         {"target_membership_id": str(viewer_mem.id)},
@@ -634,7 +634,7 @@ def test_transfer_ownership_rules_mfa_invalidation_and_atomic_rollback() -> None
 
 @pytest.mark.django_db(transaction=True)
 def test_transfer_ownership_concurrent_requests_never_leave_zero_owners() -> None:
-    """Two concurrent ownership transfers serialize under PG locks with >= 1 Owner always."""
+    """Deux transferts concurrents sérialisent sous verrous PG en gardant >= 1 Owner."""
     cache.clear()
     company, roles, owner, owner_mem, owner_client, _ = _create_company_with_owner(
         "Concurrent Transfer"
@@ -681,7 +681,7 @@ def test_transfer_ownership_concurrent_requests_never_leave_zero_owners() -> Non
 
 @pytest.mark.django_db
 def test_close_company_removes_members_revokes_invitations_and_api_keys_and_clears_mfa() -> None:
-    """close_company transitions members/invitations/API keys, emits AuditLog, and clears MFA."""
+    """close_company ferme membres/invitations/clés API, émet un AuditLog et lève la MFA."""
     cache.clear()
     company, roles, owner, owner_mem, owner_client, _ = _create_company_with_owner("Closing Corp")
     member = _create_user("closing-member")
@@ -733,10 +733,10 @@ def test_close_company_removes_members_revokes_invitations_and_api_keys_and_clea
         company_id=company.id,
     ).exists()
 
-    # Closed company excluded from mandatory MFA (§7.2).
+    # Une entreprise clôturée est exclue de la MFA obligatoire (§7.2).
     assert user_requires_mandatory_mfa(owner) is False
 
-    # Former member gets 403 COMPANY_CLOSED; outsider still gets uniform 403 TENANT_ACCESS_DENIED.
+    # L'ex-membre reçoit 403 COMPANY_CLOSED ; un tiers reçoit 403 TENANT_ACCESS_DENIED.
     closed_read = owner_client.get(f"/api/v1/companies/{company.id}")
     assert closed_read.status_code == 403
     assert closed_read.json()["code"] == "COMPANY_CLOSED"
@@ -749,13 +749,13 @@ def test_close_company_removes_members_revokes_invitations_and_api_keys_and_clea
 
 
 # ---------------------------------------------------------------------------
-# 5. API Key HTTP endpoints + AST/runtime proof of mandatory post_lock_guard
+# 5. Endpoints HTTP des clés API + preuve AST/runtime du post_lock_guard obligatoire
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() -> None:
-    """Verify API key HTTP CRUD, suspended Owner-only revoke, and runtime post-lock guard."""
+    """Vérifie le CRUD HTTP des clés API, révocation Owner en suspension et garde post-lock."""
     cache.clear()
     company, roles, owner, _owner_mem, owner_client, _ = _create_company_with_owner(
         "Keys Corp", status=CompanyStatus.SANDBOX
@@ -767,7 +767,7 @@ def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() ->
     )
     admin_client = _login_client(admin, totp_secret=admin_secret)
 
-    # Sandbox allows sk_test_*, forbids sk_live_*.
+    # Le mode sandbox autorise sk_test_* et interdit sk_live_*.
     live_in_sandbox = admin_client.post(
         f"/api/v1/companies/{company.id}/api-keys",
         {"name": "Bad Live", "environment": "live", "scopes": ["api_key:whoami"]},
@@ -786,14 +786,14 @@ def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() ->
     assert created.json()["raw_key"].startswith("sk_test_")
     key_id = created.json()["id"]
 
-    # List returns metadata without raw_key or key_hash.
+    # La liste retourne les métadonnées sans raw_key ni key_hash.
     listed = admin_client.get(f"/api/v1/companies/{company.id}/api-keys")
     assert listed.status_code == 200
     assert len(listed.json()) == 1
     assert "raw_key" not in listed.json()[0]
     assert "key_hash" not in listed.json()[0]
 
-    # Rotate with grace=0 revokes old key and returns new raw_key once.
+    # La rotation avec grace=0 révoque l'ancienne clé et renvoie la nouvelle raw_key une fois.
     rotated = admin_client.post(
         f"/api/v1/companies/{company.id}/api-keys/{key_id}/rotate",
         {"grace_period_hours": 0},
@@ -804,7 +804,7 @@ def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() ->
     new_key_id = rotated.json()["id"]
     assert APIKey.objects.get(pk=key_id).status == APIKeyStatus.REVOKED
 
-    # Suspended: Admin CANNOT create, rotate, or revoke; Owner CAN emergency-revoke!
+    # Suspendue : Admin NE PEUT créer, tourner ni révoquer ; Owner PEUT révoquer en urgence !
     company.status = CompanyStatus.SUSPENDED
     company.save(update_fields=["status"])
     assert (
@@ -837,8 +837,8 @@ def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() ->
     assert owner_revoke_suspended.status_code == 200
     assert owner_revoke_suspended.json()["status"] == APIKeyStatus.REVOKED
 
-    # Runtime proof of post_lock_guard: concurrent session_nonce rotation between view permission
-    # check and lock acquisition aborts create_api_key with 401 and persists zero keys.
+    # Preuve runtime de post_lock_guard : une rotation concurrente de session_nonce entre
+    # la vérification de permission et le verrou interrompt create_api_key en 401.
     company.status = CompanyStatus.ACTIVE
     company.save(update_fields=["status"])
     before_count = APIKey.objects.filter(company=company).count()
@@ -867,7 +867,7 @@ def test_api_key_endpoints_company_status_rules_and_runtime_post_lock_guard() ->
 
 
 def test_all_api_key_endpoints_pass_non_null_post_lock_guard() -> None:
-    """Static AST proof that HTTP views pass a real post_lock_guard to API key services."""
+    """Preuve AST statique que les vues HTTP passent un vrai post_lock_guard aux services."""
     target_services = {"create_api_key", "rotate_api_key", "revoke_api_key"}
     apps_root = Path(__file__).resolve().parent.parent / "apps"
     observed_calls: list[str] = []
@@ -899,7 +899,7 @@ def test_all_api_key_endpoints_pass_non_null_post_lock_guard() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 6. Non-regression: register & password-reset under SessionTimeoutMiddleware
+# 6. Non-régression : register et password-reset sous SessionTimeoutMiddleware
 # ---------------------------------------------------------------------------
 
 
@@ -907,7 +907,7 @@ def test_all_api_key_endpoints_pass_non_null_post_lock_guard() -> None:
 def test_register_and_password_reset_exempt_under_session_timeout_middleware(
     django_capture_on_commit_callbacks,
 ) -> None:
-    """Expired or active sessions never block register/password-reset and never extend idle TTL."""
+    """Les sessions actives ou expirées ne bloquent pas register/reset ni ne prolongent l'idle."""
     cache.clear()
     mail.outbox.clear()
     user = _create_user("middleware-nonreg")
@@ -917,8 +917,8 @@ def test_register_and_password_reset_exempt_under_session_timeout_middleware(
         client = _login_client(user)
     initial_last_activity = client.session["last_activity_at"]
 
-    # Active session (+120s > 60s throttle): calling register & password-reset succeeds and
-    # MUST NOT refresh last_activity_at.
+    # Session active (+120s > throttle 60s) : appeler register et password-reset réussit
+    # et NE DOIT PAS rafraîchir last_activity_at.
     t_120 = base_time + timedelta(seconds=120)
     with (
         patch("django.utils.timezone.now", return_value=t_120),
@@ -938,8 +938,8 @@ def test_register_and_password_reset_exempt_under_session_timeout_middleware(
     assert reset_req_ok.status_code == 202
     assert client.session["last_activity_at"] == initial_last_activity
 
-    # Idle-expired session (+45 min > 30 min): register and password-reset MUST still succeed
-    # (never intercepted by 401 SESSION_IDLE_TIMEOUT).
+    # Session expirée par inactivité (+45 min > 30 min) : register et password-reset DOIVENT
+    # réussir (jamais interceptés par 401 SESSION_IDLE_TIMEOUT).
     t_expired = base_time + timedelta(minutes=45)
     with (
         patch("django.utils.timezone.now", return_value=t_expired),
@@ -958,13 +958,13 @@ def test_register_and_password_reset_exempt_under_session_timeout_middleware(
     assert reg_expired_cookie.status_code == 202
     assert reset_expired_cookie.status_code == 202
 
-    # Neighboring unlisted route sharing the same prefix MUST still be blocked (exact match only).
+    # Une route voisine non listée partageant le préfixe DOIT rester bloquée (match exact).
     with patch("django.utils.timezone.now", return_value=t_expired):
         prefix_neighbor = client.post("/api/v1/auth/register/extra", {}, format="json")
     assert prefix_neighbor.status_code == 401
     assert prefix_neighbor.json()["code"] == "SESSION_IDLE_TIMEOUT"
 
-    # Real authenticated neighboring route under /api/v1/auth/ MUST also hit SESSION_IDLE_TIMEOUT.
+    # Une vraie route authentifiée voisine sous /api/v1/auth/ DOIT aussi subir le timeout.
     with patch("django.utils.timezone.now", return_value=base_time):
         client2 = _login_client(user)
     with patch("django.utils.timezone.now", return_value=t_expired):
@@ -972,6 +972,6 @@ def test_register_and_password_reset_exempt_under_session_timeout_middleware(
     assert auth_neighbor.status_code == 401
     assert auth_neighbor.json()["code"] == "SESSION_IDLE_TIMEOUT"
 
-    # And zero sensitive fields leaked in audit metadata across this test.
+    # Et aucune fuite de champ sensible dans les métadonnées d'audit de ce test.
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "metadata")))
     assert "StrongPass!2026#Z" not in audit_blob

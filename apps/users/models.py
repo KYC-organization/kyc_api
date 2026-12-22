@@ -1,4 +1,4 @@
-"""User identity, MFA, pre-auth challenge consumption, and account token models."""
+"""Modèles d'identité utilisateur, MFA, challenges consommés et jetons de compte."""
 
 import uuid
 from typing import Any
@@ -13,14 +13,14 @@ from django.utils.crypto import salted_hmac
 
 
 def normalize_email_address(email: str) -> str:
-    """Normalize an email address by stripping whitespace and lowercasing."""
+    """Normalise une adresse email en supprimant les espaces et en passant en minuscules."""
     if not isinstance(email, str):
         return ""
     return email.strip().lower()
 
 
 class UserManager(BaseUserManager["User"]):
-    """Custom manager for email-based SikaID User accounts without username."""
+    """Manager personnalisé pour les comptes User SikaID par email sans username."""
 
     use_in_migrations = True
 
@@ -48,7 +48,7 @@ class UserManager(BaseUserManager["User"]):
         password: str | None = None,
         **extra_fields: Any,
     ) -> "User":
-        """Create and persist a standard non-staff user account."""
+        """Crée et persiste un compte utilisateur standard non-staff."""
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
         extra_fields.setdefault("is_internal_staff", False)
@@ -60,11 +60,11 @@ class UserManager(BaseUserManager["User"]):
         password: str | None = None,
         **extra_fields: Any,
     ) -> "User":
-        """Create a Django technical superuser without granting KYC internal roles."""
+        """Crée un superutilisateur technique Django sans accorder de rôles internes KYC."""
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
-        # Technical Django superuser flags never imply SikaID business internal staff privileges.
+        # Les drapeaux techniques Django superuser n'impliquent jamais un rôle interne SikaID.
         extra_fields.setdefault("is_internal_staff", False)
 
         if extra_fields.get("is_staff") is not True:
@@ -76,13 +76,13 @@ class UserManager(BaseUserManager["User"]):
 
 
 class User(AbstractUser):
-    """Custom SikaID User model keyed by UUID with normalized unique email."""
+    """Modèle User SikaID personnalisé indexé par UUID avec email unique normalisé."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     username = None
     email = models.EmailField(unique=True)
     is_email_verified = models.BooleanField(default=False)
-    # Synchronized projection maintained exclusively by InternalRoleAssignment lifecycle.
+    # Projection synchronisée maintenue exclusivement par le cycle de vie InternalRoleAssignment.
     is_internal_staff = models.BooleanField(default=False)
     session_nonce = models.UUIDField(default=uuid.uuid4)
     password_changed_at = models.DateTimeField(null=True, blank=True)
@@ -101,17 +101,17 @@ class User(AbstractUser):
         ]
 
     def clean(self) -> None:
-        """Normalize email before model validation."""
+        """Normalise l'email avant la validation du modèle."""
         super().clean()
         self.email = normalize_email_address(self.email)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Always persist normalized lowercase emails."""
+        """Persiste toujours les adresses email normalisées en minuscules."""
         self.email = normalize_email_address(self.email)
         super().save(*args, **kwargs)
 
     def _get_session_auth_hash(self, secret: str | None = None) -> str:
-        """Compute HMAC-SHA256 binding the password hash to session_nonce."""
+        """Calcule un HMAC-SHA256 liant le hash de mot de passe à session_nonce."""
         key_salt = "apps.users.models.User.get_session_auth_hash"
         value = f"{self.password}:{self.session_nonce}"
         return salted_hmac(
@@ -126,13 +126,13 @@ class User(AbstractUser):
 
 
 class MFAMethod(models.TextChoices):
-    """Supported MFA factor methods."""
+    """Méthodes de facteur MFA prises en charge."""
 
     TOTP = "totp", "TOTP"
 
 
 class MFAStatus(models.TextChoices):
-    """Lifecycle states of a user's MFA configuration."""
+    """États du cycle de vie d'une configuration MFA utilisateur."""
 
     PENDING = "pending", "Pending"
     ENABLED = "enabled", "Enabled"
@@ -140,7 +140,7 @@ class MFAStatus(models.TextChoices):
 
 
 class UserMFA(models.Model):
-    """Per-user TOTP MFA state, encrypted secret, and PostgreSQL brute-force lockout."""
+    """État MFA TOTP par utilisateur, secret chiffré et verrouillage brute-force PostgreSQL."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="mfa")
@@ -167,14 +167,14 @@ class UserMFA(models.Model):
 
 
 class MFAChallengePurpose(models.TextChoices):
-    """Allowed purposes for pre-authentication MFA challenges."""
+    """Finalités autorisées pour les challenges MFA de pré-authentification."""
 
     MFA_VERIFY = "mfa_verify", "MFA Verification"
     MFA_ENROLLMENT = "mfa_enrollment", "MFA Enrollment"
 
 
 class ConsumedMFAChallenge(models.Model):
-    """Durable PostgreSQL registry guaranteeing single-use consumption of MFA challenges."""
+    """Registre PostgreSQL durable garantissant l'usage unique des challenges MFA."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     challenge_hash = models.CharField(max_length=64, unique=True)
@@ -208,7 +208,7 @@ class ConsumedMFAChallenge(models.Model):
 
 
 class RecoveryCode(models.Model):
-    """Single-use hashed MFA recovery code belonging to a user."""
+    """Code de secours MFA haché à usage unique appartenant à un utilisateur."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -230,7 +230,7 @@ class RecoveryCode(models.Model):
 
 
 class PasswordResetToken(models.Model):
-    """Hashed single-use password reset token."""
+    """Jeton haché à usage unique de réinitialisation de mot de passe."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -249,7 +249,7 @@ class PasswordResetToken(models.Model):
 
 
 class EmailVerificationToken(models.Model):
-    """Hashed single-use email verification token."""
+    """Jeton haché à usage unique de vérification d'adresse email."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(

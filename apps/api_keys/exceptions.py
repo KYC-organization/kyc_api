@@ -1,8 +1,8 @@
-"""Domain exceptions for B2B API key lifecycle services."""
+"""Exceptions métier pour les services de cycle de vie des clés API B2B."""
 
 
 class APIKeyServiceError(Exception):
-    """Base structured domain error raised by API key services."""
+    """Erreur métier structurée de base levée par les services de clés API."""
 
     default_code = "API_KEY_ERROR"
     default_status_code = 400
@@ -21,49 +21,49 @@ class APIKeyServiceError(Exception):
 
 
 class ConflictingExpirationParametersError(APIKeyServiceError):
-    """Raised when both ttl_days and expires_at are provided simultaneously."""
+    """Levée lorsque ttl_days et expires_at sont fournis simultanément."""
 
     default_code = "CONFLICTING_EXPIRATION_PARAMETERS"
     default_status_code = 400
 
 
 class InvalidAPIKeyParametersError(APIKeyServiceError):
-    """Raised when API key inputs violate domain validation rules."""
+    """Levée lorsque les paramètres d'une clé API violent les règles de validation métier."""
 
     default_code = "INVALID_API_KEY_PARAMETERS"
     default_status_code = 400
 
 
 class APIKeyOperationForbiddenError(APIKeyServiceError):
-    """Raised when company status or actor role forbids the API key operation."""
+    """Levée lorsque le statut de l'entreprise ou le rôle de l'acteur interdit l'opération."""
 
     default_code = "API_KEY_OPERATION_FORBIDDEN"
     default_status_code = 403
 
 
 class APIKeyNotFoundError(APIKeyServiceError):
-    """Raised when the targeted API key does not exist inside the company."""
+    """Levée lorsque la clé API ciblée n'existe pas dans l'entreprise."""
 
     default_code = "API_KEY_NOT_FOUND"
     default_status_code = 404
 
 
 class APIKeyAlreadyInactiveError(APIKeyServiceError):
-    """Raised when rotating or revoking a key that is already revoked or expired."""
+    """Levée lors de la rotation ou révocation d'une clé déjà révoquée ou expirée."""
 
     default_code = "API_KEY_ALREADY_INACTIVE"
     default_status_code = 409
 
 
 class APIKeyPrefixGenerationError(APIKeyServiceError):
-    """Raised when bounded prefix collision retries are exhausted."""
+    """Levée lorsque les tentatives bornées de résolution de collision de préfixe sont épuisées."""
 
     default_code = "API_KEY_PREFIX_COLLISION"
     default_status_code = 500
 
 
 class APIKeyPepperConfigurationError(APIKeyServiceError):
-    """Raised when the requested API key HMAC pepper version is missing or invalid."""
+    """Levée lorsque la version de pepper HMAC demandée est absente ou invalide."""
 
     default_code = "API_KEY_PEPPER_NOT_CONFIGURED"
     default_status_code = 500

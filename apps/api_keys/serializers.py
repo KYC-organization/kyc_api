@@ -1,4 +1,4 @@
-"""DRF serializers for tenant B2B API key management endpoints (§8)."""
+"""Sérialiseurs DRF pour les endpoints tenant de gestion des clés API B2B (§8)."""
 
 from rest_framework import serializers
 
@@ -7,7 +7,7 @@ from apps.api_keys.services.lifecycle import DEFAULT_GRACE_PERIOD_HOURS
 
 
 class APIKeyCreateSerializer(serializers.Serializer):
-    """Input serializer for creating a new company B2B API key."""
+    """Sérialiseur d'entrée pour la création d'une nouvelle clé API B2B d'entreprise."""
 
     name = serializers.CharField(max_length=120)
     environment = serializers.ChoiceField(choices=APIKeyEnvironment.choices)
@@ -20,7 +20,7 @@ class APIKeyCreateSerializer(serializers.Serializer):
 
 
 class APIKeyRotateSerializer(serializers.Serializer):
-    """Input serializer for rotating an existing active B2B API key."""
+    """Sérialiseur d'entrée pour la rotation d'une clé API B2B active existante."""
 
     grace_period_hours = serializers.IntegerField(
         required=False,
@@ -31,7 +31,7 @@ class APIKeyRotateSerializer(serializers.Serializer):
 
 
 class APIKeySummarySerializer(serializers.Serializer):
-    """Safe metadata serializer for API keys (never exposes key_hash or raw_key)."""
+    """Sérialiseur sûr des métadonnées de clé API (n'expose jamais key_hash ni raw_key)."""
 
     id = serializers.UUIDField()
     company_id = serializers.UUIDField()
@@ -48,13 +48,13 @@ class APIKeySummarySerializer(serializers.Serializer):
 
 
 class APIKeyCreatedResponseSerializer(APIKeySummarySerializer):
-    """One-time creation/rotation payload exposing raw_key exactly once."""
+    """Réponse unique de création/rotation exposant raw_key une seule fois."""
 
     raw_key = serializers.CharField()
 
 
 class APIKeyMeSerializer(serializers.Serializer):
-    """Response payload for GET /api/v1/api-keys/me (never exposes secret or key_hash)."""
+    """Réponse de GET /api/v1/api-keys/me (n'expose jamais le secret ni key_hash)."""
 
     id = serializers.UUIDField()
     prefix = serializers.CharField()

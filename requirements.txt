@@ -10,3 +10,4 @@ argon2-cffi>=23.1,<26.0
 pyotp>=2.9,<3.0
 cryptography>=44.0,<47.0
 django-cors-headers>=4.6,<5.0
+Pillow>=11.0,<12.0

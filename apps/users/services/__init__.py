@@ -1,1 +1,1 @@
-"""Business services for user identity, sessions, and MFA."""
+"""Services métier pour l'identité utilisateur, les sessions et le MFA."""

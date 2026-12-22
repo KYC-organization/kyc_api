@@ -1,4 +1,4 @@
-"""Company governance services: ownership transfer (§5.5) and company closure (§7.2)."""
+"""Services de gouvernance d'entreprise : transfert de propriété (§5.5) et fermeture (§7.2)."""
 
 import uuid
 from collections.abc import Callable
@@ -40,20 +40,20 @@ from apps.companies.services.team import (
 )
 from apps.users.models import MFAStatus, User, UserMFA
 
-# Registered by apps.api_keys.apps.ApiKeysConfig.ready() to preserve the §10 zero-cycle DAG
-# (apps.api_keys -> apps.companies, NEVER apps.companies -> apps.api_keys).
+# Enregistré par apps.api_keys.apps.ApiKeysConfig.ready() pour préserver le DAG sans cycle (§10)
+# (apps.api_keys -> apps.companies, JAMAIS apps.companies -> apps.api_keys).
 CompanyAPIKeyRevoker = Callable[[Company, User, datetime], int]
 _company_api_key_revoker: CompanyAPIKeyRevoker | None = None
 
 
 def register_company_api_key_revoker(revoker: CompanyAPIKeyRevoker) -> None:
-    """Register the transactional API key revoker invoked during close_company (§7.2, §10)."""
+    """Enregistre le révocateur transactionnel de clés API appelé lors de close_company."""
     global _company_api_key_revoker
     _company_api_key_revoker = revoker
 
 
 def _get_company_api_key_revoker() -> CompanyAPIKeyRevoker:
-    """Return the registered API key revoker or fail closed if unwired."""
+    """Retourne le révocateur de clés API enregistré ou échoue fermé s'il n'est pas câblé."""
     if _company_api_key_revoker is None:
         raise RuntimeError(
             "Company API key revoker is not registered; check apps.api_keys AppConfig.ready()."
@@ -63,7 +63,7 @@ def _get_company_api_key_revoker() -> CompanyAPIKeyRevoker:
 
 @dataclass(frozen=True)
 class OwnershipTransferResult:
-    """Committed outcome of transfer_ownership (§5.5)."""
+    """Résultat validé de transfer_ownership (§5.5)."""
 
     company: Company
     new_owner_membership: Membership
@@ -73,7 +73,7 @@ class OwnershipTransferResult:
 
 @dataclass(frozen=True)
 class CompanyClosureResult:
-    """Committed summary of close_company (§7.2)."""
+    """Résumé validé de close_company (§7.2)."""
 
     company: Company
     removed_memberships_count: int
@@ -86,7 +86,7 @@ def _resolve_downgrade_role(
     *,
     downgrade_role_id: uuid.UUID | None,
 ) -> Role:
-    """Resolve and validate the ex-Owner's post-transfer role (default: system Admin)."""
+    """Résout et valide le rôle post-transfert de l'ex-Owner (par défaut : Admin système)."""
     if downgrade_role_id is None:
         return Role.objects.get(company=company, scope=RBACScope.TENANT, code="admin")
 
@@ -112,7 +112,7 @@ def transfer_ownership(
     downgrade_role_id: uuid.UUID | None = None,
     request_meta: dict[str, str | None],
 ) -> OwnershipTransferResult:
-    """Transfer company ownership atomically following exact §5.5 lock order and ordered writes."""
+    """Transfère la propriété de façon atomique selon l'ordre de verrous et d'écritures §5.5."""
     target_meta = (
         Membership.objects.filter(pk=target_membership_id, company_id=company_id)
         .values("id", "user_id")
@@ -128,13 +128,13 @@ def transfer_ownership(
         user_ids.append(target_meta["user_id"])
 
     with transaction.atomic():
-        # 1. Lock Company.
+        # 1. Verrouiller Company.
         locked_company = Company.objects.select_for_update().get(pk=company_id)
-        # 2. Lock Users [actor, target] sorted id ASC.
+        # 2. Verrouiller les Users [actor, target] triés par id croissant.
         locked_users = _lock_users_by_id_asc(user_ids)
         locked_actor = locked_users[actor_id]
 
-        # 3. Post-lock revalidation on actor (session, MFA, Owner RBAC, sandbox/active).
+        # 3. Revalidation post-verrou sur l'acteur (session, MFA, RBAC Owner, sandbox/active).
         actor_membership_unlocked, _ = verify_tenant_access_post_lock(
             company=locked_company,
             actor=locked_actor,
@@ -144,7 +144,7 @@ def transfer_ownership(
             allowed_statuses=OPERATIONAL_COMPANY_STATUSES,
         )
 
-        # 4. Lock Memberships [actor_membership, target_membership] sorted id ASC.
+        # 4. Verrouiller les Memberships [actor_membership, target_membership] par id croissant.
         locked_memberships = _lock_company_memberships_by_id_asc(
             locked_company,
             [actor_membership_unlocked.id, target_membership_id],
@@ -166,7 +166,7 @@ def transfer_ownership(
                 "Le destinataire doit posséder un compte actif avec un email vérifié."
             )
 
-        # 5. Revalidate statuses, roles, and downgrade_role post-lock.
+        # 5. Revalider les statuts, les rôles et downgrade_role après verrouillage.
         if (
             actor_membership.status != MembershipStatus.ACTIVE
             or actor_membership.role.code != "owner"
@@ -189,23 +189,23 @@ def transfer_ownership(
             downgrade_role_id=downgrade_role_id,
         )
 
-        # 6. Ordered writes (§5.5 — never 0 Owners at any intermediate statement).
-        # Step A: promote target to Owner first.
+        # 6. Écritures ordonnées (§5.5 — jamais 0 Owner à une instruction intermédiaire).
+        # Étape A : promouvoir d'abord la cible en Owner.
         target_membership.role = owner_role
         target_membership.save(update_fields=["role", "updated_at"])
 
-        # Step B: downgrade ex-Owner to downgrade_role (default Admin).
+        # Étape B : rétrograder l'ex-Owner vers downgrade_role (Admin par défaut).
         actor_membership.role = downgrade_role
         actor_membership.save(update_fields=["role", "updated_at"])
 
-        # Step C: rotate target session_nonce if target lacks enabled MFA (§3.5).
+        # Étape C : faire tourner session_nonce de la cible si son MFA n'est pas activé (§3.5).
         target_session_invalidated = False
         if not UserMFA.objects.filter(user=target_user, status=MFAStatus.ENABLED).exists():
             target_user.session_nonce = uuid.uuid4()
             target_user.save(update_fields=["session_nonce"])
             target_session_invalidated = True
 
-        # Step D: append immutable AuditLog entry.
+        # Étape D : enregistrer une entrée immuable dans AuditLog.
         record_audit_event(
             action=AuditAction.COMPANY_OWNERSHIP_TRANSFERRED,
             actor_type=AuditActorType.USER,
@@ -240,7 +240,7 @@ def _authorize_company_closure_post_lock(
     session_mfa_verified_at: object,
     actor_scope: str,
 ) -> None:
-    """Validate Owner (tenant) or internal_super_admin (internal) closure rights post-lock."""
+    """Valide les droits de fermeture Owner (tenant) ou internal_super_admin post-verrou."""
     if actor_scope == RBACScope.INTERNAL:
         assignment, _ = verify_internal_access_post_lock(
             actor=locked_actor,
@@ -275,12 +275,12 @@ def close_company(
     api_key_revoker: CompanyAPIKeyRevoker | None = None,
     actor_scope: str = RBACScope.TENANT,
 ) -> CompanyClosureResult:
-    """Close a company permanently, removing members and revoking invites & API keys (§7.2)."""
+    """Ferme définitivement une entreprise en retirant membres, invitations et clés API (§7.2)."""
     current_time = now or timezone.now()
     revoker = api_key_revoker or _get_company_api_key_revoker()
 
     with transaction.atomic():
-        # Canonical §3.7 lock order: Company -> User -> post-lock -> APIKey -> Membership/Invite.
+        # Ordre canonique §3.7 : Company -> User -> post-verrou -> APIKey -> Membership/Invite.
         locked_company = Company.objects.select_for_update().filter(pk=company_id).first()
         if locked_company is None:
             if actor_scope == RBACScope.INTERNAL:
@@ -296,10 +296,10 @@ def close_company(
             actor_scope=actor_scope,
         )
 
-        # 1. Revoke all active API keys (locks APIKey id ASC inside the same transaction).
+        # 1. Révoquer toutes les clés API actives (verrouille APIKey par id croissant).
         revoked_api_keys_count = revoker(locked_company, locked_actor, current_time)
 
-        # 2. Transition all active/suspended Memberships to removed (company_closed).
+        # 2. Passer toutes les adhésions actives ou suspendues en removed (company_closed).
         memberships = list(
             Membership.objects.select_for_update()
             .filter(
@@ -316,7 +316,7 @@ def close_company(
                 update_fields=["status", "removed_at", "removal_reason", "updated_at"]
             )
 
-        # 3. Revoke all pending Invitations.
+        # 3. Révoquer toutes les invitations en attente.
         invitations = list(
             Invitation.objects.select_for_update()
             .filter(company=locked_company, status=InvitationStatus.PENDING)
@@ -326,13 +326,13 @@ def close_company(
             invitation.status = InvitationStatus.REVOKED
             invitation.save(update_fields=["status", "updated_at"])
 
-        # 4. Mark Company as permanently closed.
+        # 4. Marquer l'entreprise comme définitivement fermée.
         locked_company.status = CompanyStatus.CLOSED
         locked_company.closed_at = current_time
         locked_company.closed_by = locked_actor
         locked_company.save(update_fields=["status", "closed_at", "closed_by", "updated_at"])
 
-        # 5. Append immutable AuditLog entry.
+        # 5. Enregistrer une entrée immuable dans AuditLog.
         record_audit_event(
             action=AuditAction.COMPANY_CLOSED,
             actor_type=AuditActorType.USER,

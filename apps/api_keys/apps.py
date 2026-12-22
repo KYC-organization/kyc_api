@@ -1,4 +1,4 @@
-"""Django AppConfig for the api_keys application."""
+"""AppConfig Django pour l'application api_keys."""
 
 from typing import Any
 
@@ -12,7 +12,7 @@ def _seed_api_key_scopes_after_migrate(
     using: str = DEFAULT_DB_ALIAS,
     **kwargs: Any,
 ) -> None:
-    """Re-seed canonical APIKeyScope rows after migrate or Django flush."""
+    """Réinitialise les scopes APIKeyScope canoniques après migrate ou flush Django."""
     from apps.api_keys.services.seed import seed_api_key_scopes
 
     existing_tables = set(connections[using].introspection.table_names())
@@ -22,14 +22,16 @@ def _seed_api_key_scopes_after_migrate(
 
 
 class ApiKeysConfig(AppConfig):
-    """Configuration for the api_keys SikaID application."""
+    """Configuration de l'application SikaID api_keys."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.api_keys"
     label = "api_keys"
 
     def ready(self) -> None:
-        """Connect post_migrate hook and register company closure API key revoker (§10)."""
+        """Connecte post_migrate et enregistre le révocateur de clés API à la fermeture (§10)."""
+        # Enregistre l'extension drf-spectacular pour ApiKeyAuthentication.
+        import apps.api_keys.openapi  # noqa: F401
         from apps.api_keys.services.lifecycle import revoke_all_company_api_keys_in_tx
         from apps.companies.services.governance import register_company_api_key_revoker
 

@@ -1,8 +1,8 @@
--- Idempotent PostgreSQL 16 role and privilege provisioning for SikaID.
--- Expects psql variables: db_name, migrator_password, app_password,
--- provision_test_role ('true'|'false'), and test_password (when enabled).
+-- Provisionnement idempotent des rôles et privilèges PostgreSQL 16 pour SikaID.
+-- Attend les variables psql : db_name, migrator_password, app_password,
+-- provision_test_role ('true'|'false') et test_password (si activé).
 
--- Redirect set_config return values to /dev/null so passwords are never echoed to stdout.
+-- Redirige les retours de set_config vers /dev/null pour ne jamais afficher les mots de passe.
 \o /dev/null
 SELECT set_config('sikaid_init.db_name', :'db_name', false);
 SELECT set_config('sikaid_init.migrator_password', :'migrator_password', false);
@@ -43,7 +43,7 @@ BEGIN
         );
     END IF;
 
-    -- Explicitly ensure sikaid_app and sikaid_migrator never carry test truncate bypasses.
+    -- Garantit que sikaid_app et sikaid_migrator ne portent jamais le contournement truncate.
     ALTER ROLE sikaid_app RESET sikaid.allow_audit_truncate;
     ALTER ROLE sikaid_migrator RESET sikaid.allow_audit_truncate;
 
@@ -60,11 +60,11 @@ BEGIN
             );
         END IF;
 
-        -- Allow Django flush TRUNCATE exclusively for the dedicated dev/CI test role.
+        -- Autorise TRUNCATE lors du flush Django uniquement pour le rôle de test dev/CI.
         ALTER ROLE sikaid_test SET sikaid.allow_audit_truncate = 'on';
     END IF;
 
-    -- Lock down database and public schema defaults.
+    -- Verrouille les droits par défaut sur la base de données et le schéma public.
     EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', v_db_name);
     REVOKE ALL ON SCHEMA public FROM PUBLIC;
 
@@ -87,7 +87,7 @@ BEGIN
             GRANT USAGE, SELECT ON SEQUENCES TO sikaid_app;
     END IF;
 
-    -- Grant runtime access on already-created tables/sequences, then re-lock sensitive tables.
+    -- Accorde l'accès runtime aux tables/séquences existantes puis reverrouille les sensibles.
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sikaid_app;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sikaid_app;
 

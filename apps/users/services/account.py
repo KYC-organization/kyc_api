@@ -1,4 +1,4 @@
-"""Registration, email verification, and password reset services (§3.6, §7.1)."""
+"""Services d'inscription, vérification d'email et réinitialisation de mot de passe (§3.6, §7.1)."""
 
 import hashlib
 import secrets
@@ -29,12 +29,12 @@ ACCOUNT_TOKEN_BYTES = 32
 
 
 def hash_account_token(raw_token: str) -> str:
-    """Return the SHA-256 hex digest persisted for account verification/reset tokens."""
+    """Retourne le condensat hex SHA-256 stocké pour les jetons de vérification/réinitialisation."""
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def _validate_password_policy(raw_password: str, *, user: User) -> None:
-    """Run Django password validators and translate errors into PasswordValidationError."""
+    """Exécute les validateurs de mot de passe Django et convertit en PasswordValidationError."""
     try:
         validate_password(raw_password, user=user)
     except DjangoValidationError as exc:
@@ -50,10 +50,10 @@ def register_user(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> User | None:
-    """Register an unverified user with anti-enumeration and Celery email dispatch (§7.1).
+    """Inscrit un utilisateur non vérifié avec anti-énumération et envoi email Celery (§7.1).
 
-    Returns the newly created User or ``None`` when the email is already registered
-    (without exposing account existence to the caller).
+    Retourne le nouvel objet User ou ``None`` si l'email est déjà inscrit
+    (sans exposer l'existence du compte à l'appelant).
     """
     current_time = now or timezone.now()
     normalized_email = normalize_email_address(email)
@@ -117,7 +117,7 @@ def verify_email_token(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> User:
-    """Validate and consume a single-use EmailVerificationToken under User -> Token locks."""
+    """Valide et consomme un EmailVerificationToken à usage unique sous verrous User -> Token."""
     current_time = now or timezone.now()
     cleaned = raw_token.strip()
     if not cleaned:
@@ -172,7 +172,7 @@ def request_password_reset(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> None:
-    """Issue a 30-minute single-use PasswordResetToken via Celery with anti-enumeration (§3.6)."""
+    """Émet un PasswordResetToken (30 min, usage unique) via Celery avec anti-énumération (§3.6)."""
     current_time = now or timezone.now()
     normalized_email = normalize_email_address(email)
     email_sha256 = hash_email_for_audit(normalized_email)
@@ -219,7 +219,7 @@ def confirm_password_reset(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> User:
-    """Consume a PasswordResetToken, set Argon2id password, and rotate session_nonce (§3.6)."""
+    """Consomme un PasswordResetToken, définit le mot de passe Argon2id et tourne session_nonce."""
     current_time = now or timezone.now()
     cleaned = raw_token.strip()
     if not cleaned:

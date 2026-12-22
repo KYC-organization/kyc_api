@@ -1,4 +1,4 @@
-"""Atomic company onboarding service and post-commit MFA challenge coordinator (§7.1)."""
+"""Service atomique d'onboarding d'entreprise et coordinateur MFA post-commit (§7.1)."""
 
 import logging
 import secrets
@@ -44,7 +44,7 @@ MAX_SLUG_GENERATION_ATTEMPTS = 8
 
 @dataclass(frozen=True)
 class OnboardingApplicationInput:
-    """Validated input fields for submitting a company onboarding application."""
+    """Champs d'entrée validés pour la soumission d'un dossier d'onboarding d'entreprise."""
 
     company_name: str
     legal_name: str
@@ -59,7 +59,7 @@ class OnboardingApplicationInput:
 
 @dataclass(frozen=True)
 class OnboardingPhaseAResult:
-    """Committed Phase A PostgreSQL artifacts and MFA defense-in-depth flags."""
+    """Artefacts PostgreSQL validés en Phase A et drapeaux MFA de défense en profondeur."""
 
     user: User
     company: Company
@@ -70,7 +70,7 @@ class OnboardingPhaseAResult:
 
 @dataclass(frozen=True)
 class OnboardingPostCommitOutcome:
-    """Phase B post-commit outcome determining response payload and cookies (§7.1)."""
+    """Résultat post-commit Phase B déterminant la réponse HTTP et les cookies (§7.1)."""
 
     next_step: str
     mfa_challenge_started: bool
@@ -79,7 +79,7 @@ class OnboardingPostCommitOutcome:
 
 
 def generate_unique_company_slug(company_name: str) -> str:
-    """Generate a unique server-side URL slug <= 120 chars from the company name."""
+    """Génère côté serveur un slug URL unique <= 120 caractères depuis le nom de l'entreprise."""
     base = slugify(company_name)[:MAX_SLUG_BASE_LENGTH].strip("-") or "company"
     if not Company.objects.filter(slug=base).exists():
         return base
@@ -93,7 +93,7 @@ def generate_unique_company_slug(company_name: str) -> str:
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for pure integer timestamps (excluding bool)."""
+    """Retourne True uniquement pour des horodatages entiers purs (hors booléens)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -106,12 +106,12 @@ def create_company_onboarding(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> OnboardingPhaseAResult:
-    """Execute Phase A of §7.1 in a single atomic PostgreSQL transaction.
+    """Exécute la Phase A de §7.1 dans une transaction PostgreSQL atomique unique.
 
-    Lock order (§3.7 onboarding exception): locks User first because Company does not
-    yet exist, revalidates user/email/session post-lock, creates Company, 4 tenant
-    system roles, Owner Membership, onboarding CompanyApplication, rotates
-    session_nonce whenever ``not (has_enabled_mfa and session_has_mfa)``, and logs
+    Ordre des verrous (exception onboarding §3.7) : verrouille d'abord User car Company
+    n'existe pas encore, revalide user/email/session après verrou, crée Company, les 4 rôles
+    système tenant, l'adhésion Owner, le dossier CompanyApplication d'onboarding, fait tourner
+    session_nonce si ``not (has_enabled_mfa and session_has_mfa)``, puis enregistre
     AuditLog(company.onboarding_submitted).
     """
     current_time = now or timezone.now()
@@ -192,8 +192,8 @@ def resolve_onboarding_post_commit(
     *,
     redis_client: Any = None,
 ) -> OnboardingPostCommitOutcome:
-    """Execute Phase B of §7.1 after PostgreSQL COMMIT across all 3 MFA cases + Redis outage."""
-    # Case 1: MFA already enabled AND verified in the current session.
+    """Exécute la Phase B de §7.1 après COMMIT PostgreSQL (3 cas MFA + panne Redis)."""
+    # Cas 1 : MFA déjà activé ET vérifié dans la session courante.
     if phase_a.has_enabled_mfa and phase_a.session_has_mfa:
         return OnboardingPostCommitOutcome(
             next_step="awaiting_validation",
@@ -201,12 +201,12 @@ def resolve_onboarding_post_commit(
             must_logout_session=False,
         )
 
-    # Case 2 (defense-in-depth): MFA enabled in DB without mfa_verified_at in session.
+    # Cas 2 (défense en profondeur) : MFA activé en base sans mfa_verified_at en session.
     if phase_a.has_enabled_mfa:
         purpose = MFAChallengePurpose.MFA_VERIFY
         nominal_next_step = "mfa_verification_required"
         fallback_next_step = "relogin_for_mfa_verification"
-    # Case 3: MFA not yet enabled on the user account -> mandatory enrollment.
+    # Cas 3 : MFA pas encore activé sur le compte utilisateur -> enrôlement obligatoire.
     else:
         purpose = MFAChallengePurpose.MFA_ENROLLMENT
         nominal_next_step = "mfa_enrollment_required"
@@ -220,8 +220,8 @@ def resolve_onboarding_post_commit(
         )
     except PreAuthStorageUnavailableError:
         logger.warning(
-            "Post-commit Redis unavailable during onboarding for company_id=%s; "
-            "falling back to %s.",
+            "Redis indisponible post-commit pendant l'onboarding pour company_id=%s ; "
+            "repli vers %s.",
             phase_a.company.id,
             fallback_next_step,
         )

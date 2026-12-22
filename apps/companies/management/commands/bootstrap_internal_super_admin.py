@@ -1,4 +1,4 @@
-"""One-shot CLI command to bootstrap the initial SikaID internal_super_admin (§5.4 A)."""
+"""Commande CLI à usage unique pour initialiser l'internal_super_admin SikaID (§5.4 A)."""
 
 from typing import Any
 
@@ -20,7 +20,7 @@ from apps.users.models import User
 
 
 class Command(BaseCommand):
-    """Bootstrap the first internal_super_admin once and permanently lock afterwards (§5.4 A)."""
+    """Initialise le premier internal_super_admin une seule fois puis verrouille (§5.4 A)."""
 
     help = (
         "Create the initial SikaID internal_super_admin account (one-shot). "
@@ -28,7 +28,7 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
-        """Define CLI options without ever exposing an insecure --password argument."""
+        """Définit les options CLI sans jamais exposer d'argument --password non sécurisé."""
         parser.add_argument(
             "--email",
             required=True,
@@ -47,7 +47,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        """Execute atomic one-shot internal_super_admin bootstrap."""
+        """Exécute le bootstrap atomique à usage unique de l'internal_super_admin."""
         normalized_email = normalize_and_validate_email(options["email"])
         raw_password: str | None = read_secure_password(
             password_stdin=bool(options["password_stdin"]),
@@ -58,7 +58,7 @@ class Command(BaseCommand):
             with transaction.atomic():
                 super_admin_role = lock_super_admin_role_or_fail()
 
-                # Permanent one-shot guard: refuses if ANY super admin assignment ever existed.
+                # Garde permanent : refuse si une affectation super admin a déjà existé.
                 if InternalRoleAssignment.objects.filter(role=super_admin_role).exists():
                     raise CommandError(
                         "Bootstrap déjà effectué : un internal_super_admin a déjà été créé. "

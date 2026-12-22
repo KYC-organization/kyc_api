@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-# Provision dedicated PostgreSQL roles (sikaid_migrator, sikaid_app, and optionally sikaid_test).
-# Passwords must come from environment variables and are never hardcoded.
+# Provisionne les rôles PostgreSQL dédiés (sikaid_migrator, sikaid_app et en option sikaid_test).
+# Les mots de passe doivent provenir des variables d'environnement et ne jamais être codés en dur.
 
 DB_NAME="${POSTGRES_DB:-sikaid}"
 ADMIN_USER="${POSTGRES_USER:-sikaid}"

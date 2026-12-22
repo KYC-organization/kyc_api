@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Create a dedicated non-root user for runtime isolation.
+# Crée un utilisateur non-root dédié pour l'isolation à l'exécution.
 RUN addgroup --system sikaid \
     && adduser --system --ingroup sikaid sikaid
 

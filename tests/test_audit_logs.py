@@ -1,4 +1,4 @@
-"""Unit, immutability trigger, and PostgreSQL privilege tests for apps.audit_logs."""
+"""Tests unitaires, triggers d'immutabilité et privilèges PostgreSQL pour apps.audit_logs."""
 
 import json
 import uuid
@@ -20,7 +20,7 @@ from apps.users.models import User
 
 
 def _open_sikaid_app_connection() -> psycopg.Connection:
-    """Open a dedicated psycopg connection as sikaid_app against the active test database."""
+    """Ouvre une connexion psycopg dédiée en tant que sikaid_app sur la base de test active."""
     raw_url = getattr(settings, "TEST_APP_DATABASE_URL", "")
     if not raw_url:
         pytest.fail(
@@ -41,7 +41,7 @@ def _open_sikaid_app_connection() -> psycopg.Connection:
 
 @pytest.mark.django_db
 def test_audit_log_has_no_foreign_keys_and_enforces_strict_choices() -> None:
-    """AuditLog stores raw UUIDs with zero foreign keys and strict TextChoices validation."""
+    """AuditLog stocke des UUID bruts sans clé étrangère et valide strictement les TextChoices."""
     relation_fields = [field for field in AuditLog._meta.fields if field.is_relation]
     assert relation_fields == []
 
@@ -93,7 +93,7 @@ def test_audit_log_has_no_foreign_keys_and_enforces_strict_choices() -> None:
 
 
 def test_sanitize_audit_metadata_recursively_redacts_sensitive_keys() -> None:
-    """Sensitive keys at any nesting depth are redacted while safe fields remain intact."""
+    """Les clés sensibles à tout niveau d'imbrication sont masquées, le reste est conservé."""
     target_uuid = uuid.uuid4()
     raw_metadata = {
         "password": "SuperSecretPassword!",
@@ -146,13 +146,13 @@ def test_sanitize_audit_metadata_recursively_redacts_sensitive_keys() -> None:
 
 @pytest.mark.django_db
 def test_audit_log_actor_consistency_check_constraint() -> None:
-    """PostgreSQL ck_audit_log_actor_consistency enforces exact actor UUID invariants."""
+    """PostgreSQL ck_audit_log_actor_consistency impose les invariants exacts des UUID acteur."""
     assert connection.vendor == "postgresql"
     company_uuid = uuid.uuid4()
     user_uuid = uuid.uuid4()
     key_uuid = uuid.uuid4()
 
-    # Valid entries for all three actor types.
+    # Entrées valides pour les trois types d'acteurs.
     record_audit_event(
         action=AuditAction.AUTH_LOGIN,
         actor_type=AuditActorType.USER,
@@ -172,7 +172,7 @@ def test_audit_log_actor_consistency_check_constraint() -> None:
         outcome=AuditOutcome.SUCCESS,
     )
 
-    # Invalid user actor: missing actor_user_id or mixed with actor_api_key_id.
+    # Acteur user invalide : actor_user_id manquant ou combiné avec actor_api_key_id.
     with pytest.raises(IntegrityError), transaction.atomic():
         record_audit_event(
             action=AuditAction.AUTH_LOGIN,
@@ -188,7 +188,7 @@ def test_audit_log_actor_consistency_check_constraint() -> None:
             actor_api_key=key_uuid,
         )
 
-    # Invalid api_key actor: missing company_id or missing actor_api_key_id.
+    # Acteur api_key invalide : company_id ou actor_api_key_id manquant.
     with pytest.raises(IntegrityError), transaction.atomic():
         record_audit_event(
             action=AuditAction.API_KEY_AUTH_FAILED,
@@ -204,7 +204,7 @@ def test_audit_log_actor_consistency_check_constraint() -> None:
             company=company_uuid,
         )
 
-    # Invalid system actor: carrying a user UUID.
+    # Acteur system invalide : contient un UUID utilisateur.
     with pytest.raises(IntegrityError), transaction.atomic():
         record_audit_event(
             action=AuditAction.API_KEY_EXPIRED,
@@ -216,7 +216,7 @@ def test_audit_log_actor_consistency_check_constraint() -> None:
 
 @pytest.mark.django_db
 def test_audit_log_triggers_block_update_delete_and_unguarded_truncate() -> None:
-    """UPDATE and DELETE are always blocked; TRUNCATE is blocked after RESET of guard setting."""
+    """UPDATE et DELETE sont toujours bloqués ; TRUNCATE est bloqué sans garde de session."""
     assert connection.vendor == "postgresql"
     entry = record_audit_event(
         action=AuditAction.AUTH_LOGIN,
@@ -251,7 +251,7 @@ def test_audit_log_triggers_block_update_delete_and_unguarded_truncate() -> None
 
 @pytest.mark.django_db(transaction=True)
 def test_transaction_flush_succeeds_under_sikaid_test_role() -> None:
-    """TransactionTestCase/transaction=True flush TRUNCATE succeeds under sikaid_test."""
+    """Le flush TRUNCATE de TransactionTestCase/transaction=True réussit sous sikaid_test."""
     assert connection.vendor == "postgresql"
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_user, current_setting('sikaid.allow_audit_truncate', true)")
@@ -266,12 +266,12 @@ def test_transaction_flush_succeeds_under_sikaid_test_role() -> None:
         outcome=AuditOutcome.SUCCESS,
     )
     assert AuditLog.objects.filter(pk=entry.pk).exists()
-    # Teardown runs Django flush (TRUNCATE ... CASCADE), verifying ALTER ROLE sikaid_test works.
+    # Le teardown exécute le flush Django (TRUNCATE ... CASCADE), validant ALTER ROLE sikaid_test.
 
 
 @pytest.mark.django_db(transaction=True)
 def test_sikaid_app_role_privileges_and_catalog_audit_via_dedicated_psycopg_connection() -> None:
-    """Verify real sikaid_app least-privilege boundaries via a second psycopg connection."""
+    """Vérifie les droits minimaux de sikaid_app via une seconde connexion psycopg dédiée."""
     assert connection.vendor == "postgresql"
 
     seed_entry = record_audit_event(
@@ -286,11 +286,11 @@ def test_sikaid_app_role_privileges_and_catalog_audit_via_dedicated_psycopg_conn
             cur.execute("SELECT current_user")
             assert cur.fetchone()[0] == "sikaid_app"
 
-            # SELECT on audit_logs_auditlog is allowed.
+            # SELECT sur audit_logs_auditlog est autorisé.
             cur.execute("SELECT id FROM audit_logs_auditlog WHERE id = %s", [seed_entry.id])
             assert cur.fetchone()[0] == seed_entry.id
 
-            # INSERT on audit_logs_auditlog is allowed.
+            # INSERT sur audit_logs_auditlog est autorisé.
             inserted_id = uuid.uuid4()
             cur.execute(
                 """
@@ -310,7 +310,7 @@ def test_sikaid_app_role_privileges_and_catalog_audit_via_dedicated_psycopg_conn
             cur.execute("SELECT id FROM audit_logs_auditlog WHERE id = %s", [inserted_id])
             assert cur.fetchone()[0] == inserted_id
 
-            # UPDATE, DELETE, and TRUNCATE are rejected by PostgreSQL privileges.
+            # UPDATE, DELETE et TRUNCATE sont rejetés par les privilèges PostgreSQL.
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cur.execute(
                     "UPDATE audit_logs_auditlog SET outcome = 'denied' WHERE id = %s",
@@ -323,22 +323,22 @@ def test_sikaid_app_role_privileges_and_catalog_audit_via_dedicated_psycopg_conn
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cur.execute("TRUNCATE TABLE audit_logs_auditlog")
 
-            # Even if sikaid_app sets the GUC in its session, REVOKE TRUNCATE blocks first.
+            # Même si sikaid_app active la GUC en session, REVOKE TRUNCATE bloque en premier.
             cur.execute("SET sikaid.allow_audit_truncate = 'on'")
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cur.execute("TRUNCATE TABLE audit_logs_auditlog")
 
-            # django_migrations is SELECT-only for sikaid_app.
+            # django_migrations est en lecture seule (SELECT) pour sikaid_app.
             cur.execute("SELECT COUNT(*) FROM django_migrations")
             assert cur.fetchone()[0] > 0
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cur.execute("DELETE FROM django_migrations WHERE id = -1")
 
-            # public schema is USAGE-only (CREATE TABLE rejected).
+            # Le schéma public est uniquement USAGE (CREATE TABLE rejeté).
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 cur.execute("CREATE TABLE public.forbidden_app_table (id int)")
 
-    # Inspect pg_trigger and information_schema.role_table_grants for all audit_logs_* tables.
+    # Inspecte pg_trigger et role_table_grants pour toutes les tables audit_logs_*.
     with connection.cursor() as cursor:
         cursor.execute(
             """

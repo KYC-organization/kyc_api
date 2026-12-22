@@ -1,4 +1,4 @@
-"""DRF internal permission and post-lock RBAC/MFA/session verifier (§4, §5.3)."""
+"""Permission DRF interne et vérificateur post-verrou RBAC/MFA/session (§4, §5.3)."""
 
 from typing import Any
 
@@ -22,12 +22,12 @@ from apps.users.services.sessions import is_session_hash_valid
 
 
 def _is_strict_int(value: object) -> bool:
-    """Return True only for pure integer timestamps (excluding bool)."""
+    """Retourne True uniquement pour des horodatages entiers purs (hors booléens)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def get_internal_role_permission_codes(role: Role) -> frozenset[str]:
-    """Query active internal PlatformPermission codes for a role directly from PostgreSQL."""
+    """Récupère les codes PlatformPermission internes actifs d'un rôle depuis PostgreSQL."""
     return frozenset(
         RolePermission.objects.filter(
             role=role,
@@ -39,7 +39,7 @@ def get_internal_role_permission_codes(role: Role) -> frozenset[str]:
 
 
 def get_active_internal_assignment(user: User) -> InternalRoleAssignment | None:
-    """Return the user's active InternalRoleAssignment only if is_internal_staff is consistent."""
+    """Retourne l'affectation interne active de l'utilisateur si is_internal_staff est cohérent."""
     if not user.is_active or not user.is_internal_staff:
         return None
     return (
@@ -61,7 +61,7 @@ def verify_internal_access_post_lock(
     session_mfa_verified_at: object,
     required_permission: str,
 ) -> tuple[InternalRoleAssignment, frozenset[str]]:
-    """Revalidate session, active internal staff status, verified MFA, and internal RBAC (§5.3)."""
+    """Revalide session, statut interne actif, MFA vérifié et RBAC interne après verrou (§5.3)."""
     if not actor.is_active or not is_session_hash_valid(actor, session_hash):
         raise OnboardingSessionInvalidError()
 
@@ -82,7 +82,7 @@ def verify_internal_access_post_lock(
 
 
 def _resolve_internal_permission_requirement(view: Any, method: str) -> str:
-    """Resolve the required internal PlatformPermission code for the current HTTP method."""
+    """Résout le code PlatformPermission interne requis pour la méthode HTTP courante."""
     by_method = getattr(view, "internal_permission_by_method", None)
     if isinstance(by_method, dict) and method in by_method:
         return str(by_method[method])
@@ -93,10 +93,10 @@ def _resolve_internal_permission_requirement(view: Any, method: str) -> str:
 
 
 class HasInternalPermission(BasePermission):
-    """Enforce all 5 cumulative §5.3 internal access conditions on /api/v1/internal/..."""
+    """Applique les 5 conditions cumulatives d'accès interne (§5.3) sur /api/v1/internal/..."""
 
     def has_permission(self, request: Request, view: Any) -> bool:
-        """Validate active user, active internal role + flag, verified MFA, and internal RBAC."""
+        """Valide compte actif, rôle interne + flag cohérent, MFA vérifié et RBAC interne."""
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return False

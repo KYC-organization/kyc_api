@@ -1,4 +1,4 @@
-"""Authoritative mandatory MFA policy evaluated from internal and tenant RBAC tables."""
+"""Politique MFA obligatoire évaluée depuis les tables RBAC internes et tenant."""
 
 from apps.companies.models import (
     CompanyStatus,
@@ -11,12 +11,12 @@ from apps.users.models import User
 
 
 def user_requires_mandatory_mfa(user: User) -> bool:
-    """Return True when the user holds a role subject to mandatory MFA (§3.3).
+    """Retourne True lorsque l'utilisateur détient un rôle soumis au MFA obligatoire (§3.3).
 
-    Scope:
-    - Any active InternalRoleAssignment (internal SikaID staff), OR
-    - Any active tenant Membership with role code 'owner' or 'admin' on a company
-      whose status is NOT 'closed'.
+    Périmètre :
+    - Toute affectation InternalRoleAssignment active (personnel interne SikaID), OU
+    - Toute adhésion tenant active avec le rôle 'owner' ou 'admin' dans une entreprise
+      dont le statut n'est PAS 'closed'.
     """
     has_active_internal_role = InternalRoleAssignment.objects.filter(
         user=user,

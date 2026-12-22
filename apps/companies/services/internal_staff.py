@@ -1,4 +1,4 @@
-"""Internal staff RBAC lifecycle services with canonical §3.7 locking and §5.3 invariants."""
+"""Services du cycle de vie RBAC interne avec verrous canoniques §3.7 et invariants §5.3."""
 
 import uuid
 from datetime import datetime
@@ -31,13 +31,13 @@ INTERNAL_SUPER_ADMIN_CODE = "internal_super_admin"
 
 
 def _assert_not_self_mutation(actor_id: uuid.UUID, target_id: uuid.UUID) -> None:
-    """Forbid an internal staff member from mutating their own role assignment (§5.3)."""
+    """Interdit à un membre du personnel interne de modifier sa propre affectation (§5.3)."""
     if actor_id == target_id:
         raise SelfInternalRoleMutationError()
 
 
 def _lock_super_admin_role() -> Role:
-    """Lock the singleton internal_super_admin Role row first in §3.7 canonical order."""
+    """Verrouille en premier la ligne Role internal_super_admin selon l'ordre canonique §3.7."""
     role = (
         Role.objects.select_for_update()
         .filter(
@@ -57,7 +57,7 @@ def _resolve_internal_role(
     role_code: str | None = None,
     role_id: uuid.UUID | None = None,
 ) -> Role:
-    """Fetch a seeded internal Role by code or UUID, rejecting tenant/nonexistent roles."""
+    """Récupère un rôle interne initialisé par code ou UUID, en rejetant tout rôle tenant."""
     queryset = Role.objects.filter(scope=RBACScope.INTERNAL, company__isnull=True)
     if role_id is not None:
         role = queryset.filter(pk=role_id).first()
@@ -71,7 +71,7 @@ def _resolve_internal_role(
 
 
 def _lock_users_in_order(actor_id: uuid.UUID, target_id: uuid.UUID) -> tuple[User, User]:
-    """Lock [actor, target] User rows sorted id ASC to prevent deadlocks (§3.7)."""
+    """Verrouille [actor, target] par id croissant pour prévenir les deadlocks (§3.7)."""
     ordered_ids = sorted({actor_id, target_id})
     locked = {
         user.id: user
@@ -87,7 +87,7 @@ def _lock_users_in_order(actor_id: uuid.UUID, target_id: uuid.UUID) -> tuple[Use
 
 
 def _assert_non_escalation(role: Role, actor_permissions: frozenset[str]) -> None:
-    """Ensure the actor holds every permission granted by the managed internal role (§5.3)."""
+    """Vérifie que l'acteur détient toutes les permissions du rôle interne géré (§5.3)."""
     target_permissions = get_internal_role_permission_codes(role)
     if not target_permissions.issubset(actor_permissions):
         raise RoleEscalationError()
@@ -98,7 +98,7 @@ def _assert_not_last_active_super_admin(
     *,
     excluding_assignment_id: uuid.UUID,
 ) -> None:
-    """Lock active super admin assignments id ASC and ensure >= 1 other remains active (§5.3)."""
+    """Verrouille les affectations super admin actives par id et vérifie qu'il en reste >= 1."""
     other_active = list(
         InternalRoleAssignment.objects.select_for_update()
         .filter(
@@ -113,7 +113,7 @@ def _assert_not_last_active_super_admin(
 
 
 def _sync_staff_flag_and_rotate_nonce(target_user: User) -> None:
-    """Atomically synchronize User.is_internal_staff with active assignments and rotate nonce."""
+    """Synchronise User.is_internal_staff avec les affectations actives et tourne le nonce."""
     has_active = InternalRoleAssignment.objects.filter(
         user=target_user,
         status=InternalRoleAssignmentStatus.ACTIVE,
@@ -124,7 +124,7 @@ def _sync_staff_flag_and_rotate_nonce(target_user: User) -> None:
 
 
 def _lock_target_non_revoked_assignment(target_user: User) -> InternalRoleAssignment | None:
-    """Lock the target user's single non-revoked InternalRoleAssignment in id ASC order."""
+    """Verrouille l'unique affectation interne non révoquée de la cible par id croissant."""
     return (
         InternalRoleAssignment.objects.select_for_update()
         .select_related("role")
@@ -150,7 +150,7 @@ def assign_internal_role(
     role_code: str | None = None,
     role_id: uuid.UUID | None = None,
 ) -> InternalRoleAssignment:
-    """Assign an internal role to an eligible user, syncing is_internal_staff & nonce (§5.3)."""
+    """Attribue un rôle interne à un utilisateur éligible et synchronise flag + nonce (§5.3)."""
     _assert_not_self_mutation(actor_id, target_user_id)
     role_preview = _resolve_internal_role(role_code=role_code, role_id=role_id)
 
@@ -216,13 +216,13 @@ def change_internal_role(
     new_role_id: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> InternalRoleAssignment:
-    """Revoke current active internal assignment and issue a new active assignment (§5.3)."""
+    """Révoque l'affectation interne active courante et crée une nouvelle affectation (§5.3)."""
     _assert_not_self_mutation(actor_id, target_user_id)
     new_role_preview = _resolve_internal_role(role_code=new_role_code, role_id=new_role_id)
     current_time = now or timezone.now()
 
     with transaction.atomic():
-        # Lock internal_super_admin Role first to serialize last-super-admin transitions (§3.7).
+        # Verrouille d'abord Role internal_super_admin pour sérialiser le dernier super admin.
         super_admin_role = _lock_super_admin_role()
         new_role = (
             super_admin_role
@@ -261,7 +261,7 @@ def change_internal_role(
             )
 
         previous_role_code = current_assignment.role.code
-        # Revoke old assignment BEFORE inserting new one (uq_non_revoked_internal_role_per_user).
+        # Révoquer l'ancienne affectation AVANT d'insérer la nouvelle (contrainte d'unicité).
         current_assignment.status = InternalRoleAssignmentStatus.REVOKED
         current_assignment.revoked_at = current_time
         current_assignment.revoked_by = locked_actor
@@ -304,7 +304,7 @@ def suspend_internal_role(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> InternalRoleAssignment:
-    """Suspend an active internal role assignment, clearing is_internal_staff & nonce (§5.3)."""
+    """Suspend une affectation interne active, réinitialise is_internal_staff et le nonce."""
     _assert_not_self_mutation(actor_id, target_user_id)
     cleaned_reason = reason.strip()
     if not cleaned_reason:
@@ -366,7 +366,7 @@ def reactivate_internal_role(
     session_mfa_verified_at: object,
     request_meta: dict[str, str | None],
 ) -> InternalRoleAssignment:
-    """Reactivate a suspended internal role assignment and rotate target session_nonce (§5.3)."""
+    """Réactive une affectation interne suspendue et fait tourner session_nonce (§5.3)."""
     _assert_not_self_mutation(actor_id, target_user_id)
 
     with transaction.atomic():
@@ -422,7 +422,7 @@ def revoke_internal_role(
     request_meta: dict[str, str | None],
     now: datetime | None = None,
 ) -> InternalRoleAssignment:
-    """Permanently revoke an active or suspended internal role assignment (§5.3)."""
+    """Révoque définitivement une affectation interne active ou suspendue (§5.3)."""
     _assert_not_self_mutation(actor_id, target_user_id)
     cleaned_reason = reason.strip()
     if not cleaned_reason:

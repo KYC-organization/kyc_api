@@ -1,4 +1,4 @@
-"""Django AppConfig for the companies application."""
+"""Configuration Django (AppConfig) de l'application companies."""
 
 from typing import Any
 
@@ -12,7 +12,7 @@ def _seed_rbac_after_migrate(
     using: str = DEFAULT_DB_ALIAS,
     **kwargs: Any,
 ) -> None:
-    """Re-seed RBAC reference tables after migrate or Django flush (transaction=True tests)."""
+    """Réinitialise les tables de référence RBAC après migrate ou flush (tests transaction=True)."""
     from apps.companies.services.seed import seed_rbac_reference_data
 
     existing_tables = set(connections[using].introspection.table_names())
@@ -27,14 +27,14 @@ def _seed_rbac_after_migrate(
 
 
 class CompaniesConfig(AppConfig):
-    """Configuration for the companies SikaID application."""
+    """Configuration de l'application companies de SikaID."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.companies"
     label = "companies"
 
     def ready(self) -> None:
-        """Connect post_migrate hook and wire mandatory MFA policy into apps.users."""
+        """Connecte le signal post_migrate et relie la politique MFA obligatoire à apps.users."""
         from config.auth_wiring import configure_auth_wiring
 
         configure_auth_wiring()

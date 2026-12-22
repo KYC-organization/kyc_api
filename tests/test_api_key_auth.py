@@ -1,4 +1,4 @@
-"""PostgreSQL 16 tests for Étape 8bis: ApiKeyAuthentication, HasAPIKeyScope, /api-keys/me."""
+"""Tests PostgreSQL 16 pour l'Étape 8bis : ApiKeyAuthentication, HasAPIKeyScope, /api-keys/me."""
 
 import hmac
 import json
@@ -45,7 +45,7 @@ from config.urls import urlpatterns as project_urlpatterns
 
 
 def _noop_guard(_company: Company, _actor: User) -> None:
-    """Test-only post-lock guard for direct create_api_key setup calls."""
+    """Garde post-verrou réservée aux tests pour les appels directs à create_api_key."""
 
 
 def _create_company_and_owner(
@@ -53,7 +53,7 @@ def _create_company_and_owner(
     *,
     status: str = CompanyStatus.ACTIVE,
 ) -> tuple[Company, User, APIClient]:
-    """Create a company, its 4 tenant roles, and an MFA-authenticated Owner."""
+    """Crée une entreprise, ses 4 rôles tenant et un Owner authentifié avec MFA."""
     seed_api_key_scopes()
     company = Company.objects.create(
         name=name,
@@ -105,7 +105,7 @@ def _make_key(
     scopes: list[str] | None = None,
     ttl_days: int | None = None,
 ) -> tuple[APIKey, str]:
-    """Provision a real APIKey via create_api_key and return (api_key, raw_key)."""
+    """Provisionne une vraie APIKey via create_api_key et retourne (api_key, raw_key)."""
     result = create_api_key(
         company=company,
         actor=actor,
@@ -119,12 +119,12 @@ def _make_key(
 
 
 class _Phase3ModelVerificationView(BaseB2BAPIView):
-    """Phase 3 model B2B POST endpoint protected by HasAPIKeyScope('verifications:create')."""
+    """Endpoint B2B POST modèle Phase 3 protégé par HasAPIKeyScope('verifications:create')."""
 
     permission_classes = [IsAPIKeyAuthenticated, HasAPIKeyScope("verifications:create")]
 
     def post(self, request: Request) -> Response:
-        """Return server-derived company and environment, ignoring any client-supplied values."""
+        """Retourne company et environment côté serveur, en ignorant les valeurs client."""
         api_key: APIKey = request.api_key  # type: ignore[attr-defined]
         return Response(
             {
@@ -148,20 +148,20 @@ urlpatterns = [
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    """Keep throttle cache isolated across tests."""
+    """Isole le cache de throttling entre les tests."""
     cache.clear()
     yield
     cache.clear()
 
 
 # ---------------------------------------------------------------------------
-# 1. Valid key, /api/v1/api-keys/me payload, pepper_version rotation, underscore prefix
+# 1. Clé valide, payload /api/v1/api-keys/me, rotation pepper_version, préfixe avec _
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
-    """Valid sandbox & live keys return exact /me metadata, zero Set-Cookie, and no secret leak."""
+    """Les clés sandbox/live valides renvoient /me, zéro Set-Cookie et aucune fuite de secret."""
     company, owner, _ = _create_company_and_owner("B2B Valid Corp", status=CompanyStatus.ACTIVE)
     peppers_v1 = {
         1: "test-self-contained-api-key-pepper-v1-value",
@@ -222,8 +222,8 @@ def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
     assert resp_live.json()["environment"] == "live"
     assert "Set-Cookie" not in resp_live
 
-    # Key created under pepper_version=1 continues working after active pepper rotates to v2,
-    # and a newly created v2 key also authenticates cleanly.
+    # Une clé créée avec pepper_version=1 fonctionne après rotation du pepper actif vers v2,
+    # et une nouvelle clé v2 s'authentifie aussi sans erreur.
     with override_settings(
         API_KEY_PEPPERS=peppers_v1_and_v2,
         API_KEY_ACTIVE_PEPPER_VERSION=2,
@@ -247,7 +247,7 @@ def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
             )
             assert v2_resp.status_code == 200
 
-    # Zero raw secret or key_hash leaked in logs or AuditLog.
+    # Aucune fuite du secret brut ou de key_hash dans les logs ou AuditLog.
     assert sandbox_raw not in caplog.text
     assert live_raw not in caplog.text
     assert v2_raw not in caplog.text
@@ -259,7 +259,7 @@ def test_valid_api_keys_me_payload_no_cookies_and_pepper_rotation(caplog):
 
 @pytest.mark.django_db
 def test_api_key_prefix_containing_underscore_parses_reliably():
-    """Fixed-length prefix parsing handles urlsafe base64 '_' characters inside prefix_id."""
+    """L'analyse de préfixe à taille fixe gère les '_' base64 urlsafe dans prefix_id."""
     company, owner, _ = _create_company_and_owner("Underscore Corp", status=CompanyStatus.SANDBOX)
     prefix_with_underscore = "sk_test_ab_cd_ef_123"
     assert len(prefix_with_underscore) == 20
@@ -279,13 +279,13 @@ def test_api_key_prefix_containing_underscore_parses_reliably():
 
 
 # ---------------------------------------------------------------------------
-# 2. Throttled non-blocking last_used_at / last_used_ip updates
+# 2. Mises à jour non bloquantes et limitées de last_used_at / last_used_ip
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_last_used_at_and_ip_updated_at_most_once_per_minute():
-    """last_used_at/last_used_ip update on first use, skip within 60s, and update after 60s."""
+    """last_used_at/last_used_ip se mettent à jour au 1er appel, pas sous 60s, puis après 60s."""
     company, owner, _ = _create_company_and_owner("Touch Corp", status=CompanyStatus.SANDBOX)
     api_key, raw_key = _make_key(company, owner, scopes=["api_key:whoami"])
     assert api_key.last_used_at is None
@@ -306,7 +306,7 @@ def test_last_used_at_and_ip_updated_at_most_once_per_minute():
     assert api_key.last_used_at == t0
     assert api_key.last_used_ip == "203.0.113.1"
 
-    # Within 60s (+20s): throttled -> neither timestamp nor IP overwritten.
+    # Sous 60s (+20s) : limité -> ni l'horodatage ni l'IP ne sont écrasés.
     t1 = t0 + timedelta(seconds=20)
     with patch("apps.api_keys.authentication.timezone.now", return_value=t1):
         assert (
@@ -321,7 +321,7 @@ def test_last_used_at_and_ip_updated_at_most_once_per_minute():
     assert api_key.last_used_at == t0
     assert api_key.last_used_ip == "203.0.113.1"
 
-    # After 60s (+65s): updated cleanly.
+    # Après 60s (+65s) : mis à jour proprement.
     t2 = t0 + timedelta(seconds=65)
     with patch("apps.api_keys.authentication.timezone.now", return_value=t2):
         assert (
@@ -338,20 +338,20 @@ def test_last_used_at_and_ip_updated_at_most_once_per_minute():
 
 
 # ---------------------------------------------------------------------------
-# 3. Uniform 401 rejections, bad pepper_version, expired, revoked, constant-time path
+# 3. Rejets 401 uniformes, mauvais pepper_version, expirée, révoquée, temps constant
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_invalid_unknown_malformed_expired_revoked_and_bad_pepper_return_uniform_401(caplog):
-    """All invalid credential cases return identical 401 INVALID_API_KEY and run compare_digest."""
+    """Tout identifiant invalide renvoie 401 INVALID_API_KEY identique via compare_digest."""
     company, owner, _ = _create_company_and_owner("Uniform 401 Corp", status=CompanyStatus.ACTIVE)
 
-    # Valid key (will test tampered secret).
+    # Clé valide (servira à tester un secret altéré).
     valid_key, valid_raw = _make_key(company, owner, scopes=["api_key:whoami"])
     tampered_raw = f"{valid_key.prefix}_{'Z' * 43}"
 
-    # Revoked key.
+    # Clé révoquée.
     revoked_key, revoked_raw = _make_key(company, owner, scopes=["api_key:whoami"])
     APIKey.objects.filter(pk=revoked_key.pk).update(
         status=APIKeyStatus.REVOKED,
@@ -359,7 +359,7 @@ def test_invalid_unknown_malformed_expired_revoked_and_bad_pepper_return_uniform
         revoked_by=owner,
     )
 
-    # Expired key (expires_at <= now even while status is still active).
+    # Clé expirée (expires_at <= now même si le statut est encore active).
     expired_key, expired_raw = _make_key(company, owner, scopes=["api_key:whoami"])
     past_created = timezone.now() - timedelta(days=10)
     past_expired = timezone.now() - timedelta(minutes=5)
@@ -368,7 +368,7 @@ def test_invalid_unknown_malformed_expired_revoked_and_bad_pepper_return_uniform
         expires_at=past_expired,
     )
 
-    # Key with unconfigured pepper_version=99.
+    # Clé avec un pepper_version=99 non configuré.
     bad_pepper_key, bad_pepper_raw = _make_key(company, owner, scopes=["api_key:whoami"])
     APIKey.objects.filter(pk=bad_pepper_key.pk).update(pepper_version=99)
 
@@ -400,13 +400,13 @@ def test_invalid_unknown_malformed_expired_revoked_and_bad_pepper_return_uniform
             assert "Set-Cookie" not in resp
             assert spy_compare.call_count >= 1, f"Short-branch detected for {label}!"
 
-    # Missing header also returns 401 with WWW-Authenticate challenge and zero Set-Cookie.
+    # Un en-tête absent renvoie aussi 401 avec WWW-Authenticate et zéro Set-Cookie.
     missing_resp = client.get("/api/v1/api-keys/me")
     assert missing_resp.status_code == 401
     assert missing_resp["WWW-Authenticate"] == 'Api-Key realm="api"'
     assert "Set-Cookie" not in missing_resp
 
-    # AuditLog records failed auth attempts without leaking any raw secret.
+    # AuditLog enregistre les échecs d'authentification sans jamais exposer le secret brut.
     assert AuditLog.objects.filter(action=AuditAction.API_KEY_AUTH_FAILED).count() >= len(cases)
     audit_blob = json.dumps(list(AuditLog.objects.values("action", "metadata")))
     for secret in (valid_raw, tampered_raw, revoked_raw, expired_raw, bad_pepper_raw, unknown_raw):
@@ -415,13 +415,13 @@ def test_invalid_unknown_malformed_expired_revoked_and_bad_pepper_return_uniform
 
 
 # ---------------------------------------------------------------------------
-# 4. Company status & environment consistency (403)
+# 4. Statut d'entreprise et cohérence d'environnement (403)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_company_status_and_environment_inconsistency_return_403():
-    """Suspended, closed, pending_validation companies and live-in-sandbox keys return 403."""
+    """Entreprises suspended/closed/pending_validation et clés live en sandbox renvoient 403."""
     company, owner, _ = _create_company_and_owner("Status Gate Corp", status=CompanyStatus.ACTIVE)
     sb_key, sb_raw = _make_key(
         company,
@@ -437,14 +437,14 @@ def test_company_status_and_environment_inconsistency_return_403():
     )
     client = APIClient()
 
-    # Suspended -> 403 COMPANY_SUSPENDED.
+    # Suspendue -> 403 COMPANY_SUSPENDED.
     Company.objects.filter(pk=company.pk).update(status=CompanyStatus.SUSPENDED)
     resp_susp = client.get("/api/v1/api-keys/me", HTTP_AUTHORIZATION=f"Api-Key {sb_raw}")
     assert resp_susp.status_code == 403
     assert resp_susp.json()["code"] == "COMPANY_SUSPENDED"
     assert "Set-Cookie" not in resp_susp
 
-    # Closed -> 403 COMPANY_CLOSED.
+    # Fermée -> 403 COMPANY_CLOSED.
     Company.objects.filter(pk=company.pk).update(
         status=CompanyStatus.CLOSED,
         closed_at=timezone.now(),
@@ -453,7 +453,7 @@ def test_company_status_and_environment_inconsistency_return_403():
     assert resp_closed.status_code == 403
     assert resp_closed.json()["code"] == "COMPANY_CLOSED"
 
-    # Pending validation -> 403 COMPANY_STATUS_FORBIDDEN.
+    # En attente de validation -> 403 COMPANY_STATUS_FORBIDDEN.
     Company.objects.filter(pk=company.pk).update(
         status=CompanyStatus.PENDING_VALIDATION,
         closed_at=None,
@@ -462,7 +462,7 @@ def test_company_status_and_environment_inconsistency_return_403():
     assert resp_pending.status_code == 403
     assert resp_pending.json()["code"] == "COMPANY_STATUS_FORBIDDEN"
 
-    # Sandbox company: sandbox key works (200), live key rejected (403).
+    # Entreprise sandbox : clé sandbox acceptée (200), clé live rejetée (403).
     Company.objects.filter(pk=company.pk).update(status=CompanyStatus.SANDBOX)
     assert (
         client.get("/api/v1/api-keys/me", HTTP_AUTHORIZATION=f"Api-Key {sb_raw}").status_code
@@ -472,7 +472,7 @@ def test_company_status_and_environment_inconsistency_return_403():
     assert resp_live_in_sb.status_code == 403
     assert resp_live_in_sb.json()["code"] == "LIVE_KEY_FORBIDDEN_IN_SANDBOX"
 
-    # Corrupted DB environment mismatch (sk_test_ key stored with environment=live) -> 403.
+    # Incohérence en base corrompue (clé sk_test_ stockée en environment=live) -> 403.
     Company.objects.filter(pk=company.pk).update(status=CompanyStatus.ACTIVE)
     APIKey.objects.filter(pk=sb_key.pk).update(environment=APIKeyEnvironment.LIVE)
     resp_mismatch = client.get("/api/v1/api-keys/me", HTTP_AUTHORIZATION=f"Api-Key {sb_raw}")
@@ -482,14 +482,14 @@ def test_company_status_and_environment_inconsistency_return_403():
 
 
 # ---------------------------------------------------------------------------
-# 5. HasAPIKeyScope + Phase 3 model endpoint (POST without CSRF, server-derived env)
+# 5. HasAPIKeyScope + endpoint modèle Phase 3 (POST sans CSRF, env côté serveur)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_scope_permission_and_phase3_model_post_endpoint_without_csrf():
-    """HasAPIKeyScope enforces active scopes; B2B POST skips CSRF & derives env server-side."""
+    """HasAPIKeyScope impose les scopes actifs ; POST B2B ignore CSRF et dérive l'env serveur."""
     company, owner, _ = _create_company_and_owner("Scoped B2B Corp", status=CompanyStatus.ACTIVE)
     whoami_only_key, whoami_raw = _make_key(
         company,
@@ -506,7 +506,7 @@ def test_scope_permission_and_phase3_model_post_endpoint_without_csrf():
 
     csrf_enforced_client = APIClient(enforce_csrf_checks=True)
 
-    # Key without verifications:create -> 403 MISSING_API_KEY_SCOPE.
+    # Clé sans verifications:create -> 403 MISSING_API_KEY_SCOPE.
     denied = csrf_enforced_client.post(
         "/api/v1/test-b2b/verifications",
         {"environment": "live"},
@@ -517,7 +517,7 @@ def test_scope_permission_and_phase3_model_post_endpoint_without_csrf():
     assert denied.json()["code"] == "MISSING_API_KEY_SCOPE"
     assert "Set-Cookie" not in denied
 
-    # Key with verifications:create -> 200 without CSRF; ignores spoofed client environment='live'.
+    # Clé avec verifications:create -> 200 sans CSRF ; ignore environment='live' falsifié client.
     allowed = csrf_enforced_client.post(
         "/api/v1/test-b2b/verifications",
         {"environment": "live"},
@@ -532,7 +532,7 @@ def test_scope_permission_and_phase3_model_post_endpoint_without_csrf():
         "api_key_id": str(verif_key.id),
     }
 
-    # Deactivating the scope immediately revokes access on the next request.
+    # Désactiver le scope révoque immédiatement l'accès dès la requête suivante.
     APIKeyScope.objects.filter(code="verifications:create").update(is_active=False)
     revoked_scope = csrf_enforced_client.post(
         "/api/v1/test-b2b/verifications",
@@ -547,7 +547,7 @@ def test_scope_permission_and_phase3_model_post_endpoint_without_csrf():
 
 @pytest.mark.django_db
 def test_api_key_without_whoami_scope_gets_403_on_me():
-    """A valid active key lacking api_key:whoami receives 403 on GET /api/v1/api-keys/me."""
+    """Une clé active valide sans api_key:whoami reçoit 403 sur GET /api/v1/api-keys/me."""
     company, owner, _ = _create_company_and_owner("No Whoami Corp", status=CompanyStatus.SANDBOX)
     _, raw_key = _make_key(company, owner, scopes=["verifications:read"])
 
@@ -559,28 +559,28 @@ def test_api_key_without_whoami_scope_gets_403_on_me():
 
 
 # ---------------------------------------------------------------------------
-# 6. Disjoint surfaces + SessionTimeoutMiddleware non-interference + creation scopes
+# 6. Surfaces disjointes + isolation SessionTimeoutMiddleware + scopes de création
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 def test_surface_disjunction_and_session_timeout_middleware_isolation():
-    """Sessions fail on B2B endpoints; API keys fail on session endpoints & bypass timeout MW."""
+    """Sessions rejetées en B2B ; clés API rejetées sur endpoints session & hors middleware."""
     company, owner, owner_client = _create_company_and_owner(
         "Disjoint B2B Corp",
         status=CompanyStatus.ACTIVE,
     )
     _, raw_key = _make_key(company, owner, scopes=["api_key:whoami"])
 
-    # 1. Valid authenticated Owner session (no Api-Key header) is rejected on /api/v1/api-keys/me.
+    # 1. Une session Owner valide (sans en-tête Api-Key) est rejetée sur /api/v1/api-keys/me.
     initial_last_activity = owner_client.session["last_activity_at"]
     session_on_b2b = owner_client.get("/api/v1/api-keys/me")
     assert session_on_b2b.status_code == 401
     assert "Set-Cookie" not in session_on_b2b
     assert owner_client.session["last_activity_at"] == initial_last_activity
 
-    # 2. Valid Api-Key sent alongside an EXPIRED session cookie MUST still succeed (200)
-    #    with zero Set-Cookie, proving SessionTimeoutMiddleware does not touch Api-Key requests.
+    # 2. Une Api-Key valide envoyée avec un cookie de session EXPIRÉ DOIT réussir (200)
+    #    sans aucun Set-Cookie, prouvant que SessionTimeoutMiddleware ignore Api-Key.
     future = timezone.now() + timedelta(hours=10)
     with patch("apps.users.middleware.timezone.now", return_value=future):
         api_key_with_expired_cookie = owner_client.get(
@@ -590,7 +590,7 @@ def test_surface_disjunction_and_session_timeout_middleware_isolation():
     assert api_key_with_expired_cookie.status_code == 200
     assert "Set-Cookie" not in api_key_with_expired_cookie
 
-    # 3. Valid Api-Key (no session cookie) is rejected on tenant, internal, and auth endpoints.
+    # 3. Une Api-Key valide (sans session) est rejetée sur les endpoints tenant, interne et auth.
     api_client = APIClient()
     for session_url in (
         f"/api/v1/companies/{company.id}",
@@ -612,7 +612,7 @@ def test_surface_disjunction_and_session_timeout_middleware_isolation():
 
 @pytest.mark.django_db
 def test_create_api_key_endpoint_assigns_active_scopes_and_rejects_invalid_or_inactive_scopes():
-    """POST /api/v1/companies/{id}/api-keys enforces active APIKeyScope non-escalation."""
+    """POST /api/v1/companies/{id}/api-keys impose des APIKeyScope actifs sans escalade."""
     company, _, owner_client = _create_company_and_owner(
         "Scope Creation Corp",
         status=CompanyStatus.ACTIVE,
@@ -623,7 +623,7 @@ def test_create_api_key_endpoint_assigns_active_scopes_and_rejects_invalid_or_in
         is_active=False,
     )
 
-    # Valid active scopes succeed and work immediately on /api/v1/api-keys/me.
+    # Des scopes actifs valides réussissent et fonctionnent immédiatement sur /api/v1/api-keys/me.
     create_resp = owner_client.post(
         f"/api/v1/companies/{company.id}/api-keys",
         {
@@ -642,7 +642,7 @@ def test_create_api_key_endpoint_assigns_active_scopes_and_rejects_invalid_or_in
     assert me_resp.json()["scopes"] == ["api_key:whoami", "verifications:create"]
     assert me_resp.json()["environment"] == "live"
 
-    # Unknown, inactive, or dashboard PlatformPermission scopes are rejected with 400.
+    # Les scopes inconnus, inactifs ou PlatformPermission du dashboard sont rejetés avec 400.
     for bad_scopes in (
         ["unknown:scope"],
         ["deprecated:scope"],
@@ -661,7 +661,7 @@ def test_create_api_key_endpoint_assigns_active_scopes_and_rejects_invalid_or_in
         assert bad_resp.status_code == 400
         assert bad_resp.json()["code"] == "INVALID_API_KEY_PARAMETERS"
 
-    # Compute check: stored key_hash matches active pepper HMAC.
+    # Vérification de calcul : le key_hash stocké correspond au HMAC du pepper actif.
     persisted = APIKey.objects.get(pk=create_resp.json()["id"])
     assert persisted.key_hash == compute_api_key_hash(
         raw_key,

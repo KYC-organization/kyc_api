@@ -1,1 +1,1 @@
-"""Django management package for apps.companies."""
+"""Package des commandes d'administration Django pour apps.companies."""
