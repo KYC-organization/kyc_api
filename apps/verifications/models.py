@@ -51,6 +51,8 @@ ALLOWED_DOCUMENT_MIME_TYPES: tuple[str, ...] = (
     "image/jpeg",
     "image/png",
     "image/webp",
+    "image/heic",
+    "image/heif",
 )
 
 

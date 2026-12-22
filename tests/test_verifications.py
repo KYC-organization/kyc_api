@@ -66,11 +66,23 @@ def _make_image_bytes(
     size: tuple[int, int] = (200, 140),
     color: tuple[int, int, int] = (32, 96, 160),
 ) -> bytes:
-    """Génère en mémoire une image valide au format JPEG, PNG ou WEBP."""
+    """Génère en mémoire une image valide au format JPEG, PNG, WEBP ou HEIF."""
     buf = io.BytesIO()
     img = Image.new("RGB", size, color=color)
     img.save(buf, format=fmt)
     return buf.getvalue()
+
+
+def _make_heif_bytes(
+    *,
+    major_brand: bytes = b"heic",
+    size: tuple[int, int] = (200, 140),
+) -> bytes:
+    """Génère une image HEIC/HEIF valide en mémoire avec le major_brand ISO BMFF souhaité."""
+    raw = bytearray(_make_image_bytes("HEIF", size=size))
+    assert raw[4:8] == b"ftyp"
+    raw[8:12] = major_brand
+    return bytes(raw)
 
 
 def _make_png_with_extreme_header(width: int, height: int) -> bytes:
@@ -225,6 +237,7 @@ def test_verification_document_postgresql_constraints_and_side_uniqueness() -> N
     invalid_doc_cases = [
         {"document_side": "selfie"},
         {"content_type": "application/pdf"},
+        {"content_type": "image/avif"},
         {"size_bytes": 0},
         {"sha256": "A" * 64},
         {"sha256": "abc123"},
@@ -242,6 +255,32 @@ def test_verification_document_postgresql_constraints_and_side_uniqueness() -> N
         with pytest.raises(IntegrityError):
             with transaction.atomic():
                 VerificationDocument.objects.create(**payload)
+
+    # PostgreSQL ck_verif_doc_mime_valid accepte image/heic et image/heif (migration 0004).
+    heic_verification = Verification.objects.create(
+        company=company,
+        environment=APIKeyEnvironment.LIVE,
+        api_key_id=uuid.uuid4(),
+        mode=VerificationMode.VERIFICATION,
+        created_at=now,
+        expires_at=now + timedelta(days=30),
+    )
+    VerificationDocument.objects.create(
+        verification=heic_verification,
+        document_side=VerificationDocumentSide.FRONT,
+        storage_key=f"{company.id}/live/{heic_verification.id}/{uuid.uuid4()}.heic",
+        content_type="image/heic",
+        size_bytes=1024,
+        sha256=valid_sha,
+    )
+    VerificationDocument.objects.create(
+        verification=heic_verification,
+        document_side=VerificationDocumentSide.BACK,
+        storage_key=f"{company.id}/live/{heic_verification.id}/{uuid.uuid4()}.heif",
+        content_type="image/heif",
+        size_bytes=1024,
+        sha256=valid_sha,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -393,6 +432,53 @@ def test_validate_document_accepts_valid_images_without_reencoding(
     assert (validated.width, validated.height) == (220, 150)
 
 
+@pytest.mark.parametrize(
+    ("major_brand", "expected_mime"),
+    [
+        (b"heic", "image/heic"),
+        (b"mif1", "image/heif"),
+    ],
+)
+def test_validate_document_accepts_heic_and_heif_without_reencoding(
+    major_brand: bytes,
+    expected_mime: str,
+) -> None:
+    """Des HEIC/HEIF valides passent avec octets bruts intacts, SHA-256 exact et dimensions."""
+    raw = _make_heif_bytes(major_brand=major_brand, size=(220, 150))
+    validated = validate_document_input(io.BytesIO(raw))
+
+    assert validated.content == raw
+    assert validated.content_type == expected_mime
+    assert validated.size_bytes == len(raw)
+    assert validated.sha256 == hashlib.sha256(raw).hexdigest()
+    assert (validated.width, validated.height) == (220, 150)
+
+
+def test_validate_document_rejects_heic_when_disallowed_or_avif_or_too_small() -> None:
+    """AVIF est rejeté, HEIC respecte la liste blanche settings et les bornes de dimensions."""
+    heic_bytes = _make_heif_bytes(major_brand=b"heic", size=(200, 140))
+
+    # AVIF (major_brand avif ou conteneur mif1+avif sans heic) reste interdit.
+    fake_avif = b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1avif"
+    fake_mif1_avif = b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00mif1avif"
+    for payload in (fake_avif, fake_mif1_avif):
+        with pytest.raises(VerificationValidationError) as exc_info:
+            validate_document_input(payload)
+        assert exc_info.value.code == "UNSUPPORTED_DOCUMENT_TYPE"
+
+    # Retrait dynamique de image/heic des settings -> rejet immédiat.
+    with override_settings(VERIFICATION_ALLOWED_CONTENT_TYPES=("image/jpeg", "image/png")):
+        with pytest.raises(VerificationValidationError) as mime_exc:
+            validate_document_input(heic_bytes)
+    assert mime_exc.value.code == "UNSUPPORTED_DOCUMENT_TYPE"
+
+    # Dimensions inférieures au minimum (100 px) -> rejet IMAGE_DIMENSIONS_INVALID.
+    too_small_heic = _make_heif_bytes(major_brand=b"heic", size=(64, 64))
+    with pytest.raises(VerificationValidationError) as dim_exc:
+        validate_document_input(too_small_heic)
+    assert dim_exc.value.code == "IMAGE_DIMENSIONS_INVALID"
+
+
 def test_validate_document_rejects_empty_and_oversized_with_bounded_read() -> None:
     """Les entrées vides échouent ; un flux trop grand lit au plus MAX + 1 octets et rejette."""
     with pytest.raises(VerificationValidationError) as empty_exc:
@@ -439,11 +525,14 @@ def test_validate_document_rejects_corrupted_and_truncated_images() -> None:
     """Les flux tronqués ou corrompus avec magic bytes valides sont rejetés."""
     valid_png = _make_image_bytes("PNG")
     valid_jpeg = _make_image_bytes("JPEG")
+    valid_heic = _make_heif_bytes(major_brand=b"heic")
 
     corrupted_payloads = [
         valid_png[:32],  # PNG tronqué sans IEND
         b"\xff\xd8\xff\xe0" + b"\x00\x10" + b"JFIF\x00" + b"\x01" * 10,  # JPEG tronqué
         valid_jpeg[:-10],  # JPEG sans EOI
+        valid_heic[:40],  # HEIC tronqué au milieu d'une boîte ISO BMFF
+        valid_heic[:28],  # Boîte ftyp seule sans meta/mdat
     ]
     for payload in corrupted_payloads:
         with pytest.raises(VerificationValidationError) as exc_info:
@@ -456,8 +545,10 @@ def test_validate_document_rejects_polyglot_files() -> None:
     png_polyglot = _make_image_bytes("PNG") + b"PK\x03\x04<script>evil()</script>"
     jpeg_polyglot = _make_image_bytes("JPEG") + b"<html>polyglot</html>"
     webp_polyglot = _make_image_bytes("WEBP") + b"TRAILING_POLYGLOT_BYTES"
+    heic_polyglot = _make_heif_bytes(major_brand=b"heic") + b"TRAILING_POLYGLOT_BYTES"
+    heif_polyglot = _make_heif_bytes(major_brand=b"mif1") + b"<html>polyglot</html>"
 
-    for payload in (png_polyglot, jpeg_polyglot, webp_polyglot):
+    for payload in (png_polyglot, jpeg_polyglot, webp_polyglot, heic_polyglot, heif_polyglot):
         with pytest.raises(VerificationValidationError) as exc_info:
             validate_document_input(payload)
         assert exc_info.value.code == "POLYGLOT_DOCUMENT_REJECTED"
