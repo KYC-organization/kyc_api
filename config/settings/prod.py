@@ -7,11 +7,13 @@ from config.settings.base import (
     API_KEY_PEPPERS,
     MFA_ENCRYPTION_KEY,
     SECRET_KEY,
+    VERIFICATION_SIMULATED_SCENARIO,
     env,
 )
 from config.settings.validators import (
     validate_production_crypto_settings,
     validate_production_settings,
+    validate_production_verification_settings,
 )
 
 DEBUG = False
@@ -22,6 +24,7 @@ validate_production_crypto_settings(
     API_KEY_PEPPERS,
     API_KEY_ACTIVE_PEPPER_VERSION,
 )
+validate_production_verification_settings(VERIFICATION_SIMULATED_SCENARIO)
 
 CORS_ALLOW_ALL_ORIGINS = False
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

@@ -284,6 +284,26 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
 
 # Traitement asynchrone des vérifications (Phase 4) : moteur, délais et plafond unique.
 VERIFICATION_ENGINE: str = env("VERIFICATION_ENGINE", default="simulated")
+# Variante de test du moteur simulé : strictement interdite en production (prod.py).
+VERIFICATION_SIMULATED_SCENARIO: str = env("VERIFICATION_SIMULATED_SCENARIO", default="")
+# Seuils et tolérance de comparaison champ par champ (Phase 5).
+VERIFICATION_MATCH_MIN_CONFIDENCE_STRICT: float = env.float(
+    "VERIFICATION_MATCH_MIN_CONFIDENCE_STRICT",
+    default=0.85,
+)
+VERIFICATION_MATCH_MIN_CONFIDENCE_TEXT: float = env.float(
+    "VERIFICATION_MATCH_MIN_CONFIDENCE_TEXT",
+    default=0.80,
+)
+# 0 = égalité exacte après normalisation/ordre ; >= 1 = distance max sur noms longs uniquement.
+VERIFICATION_NAME_MAX_EDIT_DISTANCE: int = env.int(
+    "VERIFICATION_NAME_MAX_EDIT_DISTANCE",
+    default=1,
+)
+VERIFICATION_NAME_MIN_LENGTH_FOR_TOLERANCE: int = env.int(
+    "VERIFICATION_NAME_MIN_LENGTH_FOR_TOLERANCE",
+    default=6,
+)
 VERIFICATION_TASK_SOFT_TIME_LIMIT: int = env.int("VERIFICATION_TASK_SOFT_TIME_LIMIT", default=60)
 VERIFICATION_TASK_TIME_LIMIT: int = env.int("VERIFICATION_TASK_TIME_LIMIT", default=120)
 # Plafond unique cumulé (retries Celery + rattrapages Beat) pour une vérification.

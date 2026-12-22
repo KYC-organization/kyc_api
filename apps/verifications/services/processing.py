@@ -18,6 +18,7 @@ from apps.verifications.engine import (
     PermanentProcessingError,
     TransientProcessingError,
     get_document_processing_engine,
+    validate_engine_result_contract,
 )
 from apps.verifications.exceptions import PrivateStorageError
 from apps.verifications.models import (
@@ -328,7 +329,8 @@ def load_verification_document_pair(acquired: AcquiredVerification) -> tuple[byt
 
 
 def _validate_engine_result_without_persisting(result: EngineProcessingResult) -> None:
-    """Contrôle uniquement le statut d'erreur du moteur sans stocker, logger ni cacher."""
+    """Contrôle la version de contrat et le statut d'erreur moteur sans stocker ni logger."""
+    validate_engine_result_contract(result)
     if result.errors:
         raise PermanentProcessingError(
             "Le moteur documentaire a retourné une erreur de traitement.",

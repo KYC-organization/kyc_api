@@ -99,3 +99,11 @@ def validate_production_crypto_settings(
             raise ImproperlyConfigured(
                 f"API_KEY_PEPPERS[{version}] must be a strong secret (>= 32 chars) in production."
             )
+
+
+def validate_production_verification_settings(simulated_scenario: str) -> None:
+    """Interdit l'activation d'un scénario de test simulé en production."""
+    if str(simulated_scenario or "").strip():
+        raise ImproperlyConfigured(
+            "VERIFICATION_SIMULATED_SCENARIO must not be set in production."
+        )
