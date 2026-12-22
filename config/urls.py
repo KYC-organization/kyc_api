@@ -15,6 +15,7 @@ urlpatterns = [
     path("api/v1/", include("apps.api_keys.urls")),
     path("api/v1/", include("apps.verifications.urls")),
     path("api/v1/", include("apps.webhooks.urls")),
+    path("api/v1/", include("apps.usage.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="openapi-schema"),
     path(
         "api/docs/",

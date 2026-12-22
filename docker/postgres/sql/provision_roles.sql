@@ -106,6 +106,14 @@ BEGIN
             ON TABLE audit_logs_auditlog FROM sikaid_app;
         GRANT SELECT, INSERT ON TABLE audit_logs_auditlog TO sikaid_app;
     END IF;
+
+    IF to_regclass('public.usage_usagerecord') IS NOT NULL THEN
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE usage_usagerecord FROM PUBLIC;
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE usage_usagerecord FROM sikaid_app;
+        GRANT SELECT, INSERT ON TABLE usage_usagerecord TO sikaid_app;
+    END IF;
 END;
 $$;
 

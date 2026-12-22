@@ -71,6 +71,7 @@ TENANT_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
         "Create, update, rotate, and delete webhook endpoints",
         "tenant",
     ),
+    PermissionSpec("usage.read", "Read company usage records and aggregations", "tenant"),
     PermissionSpec("audit_logs.read", "Read tenant audit logs", "tenant"),
 )
 

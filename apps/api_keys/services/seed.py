@@ -32,6 +32,10 @@ CANONICAL_API_KEY_SCOPE_SPECS: tuple[APIKeyScopeSpec, ...] = (
         code="webhooks:read",
         description="Read webhook configuration and delivery history.",
     ),
+    APIKeyScopeSpec(
+        code="usage:read",
+        description="Read usage records and consumption aggregations.",
+    ),
 )
 
 
@@ -39,7 +43,7 @@ def seed_api_key_scopes(
     apps_registry: Any = None,
     using: str = DEFAULT_DB_ALIAS,
 ) -> None:
-    """Insère ou met à jour de façon idempotente les 4 APIKeyScope canoniques de phase 2."""
+    """Insère ou met à jour de façon idempotente les APIKeyScope canoniques."""
     registry = apps_registry or django_apps
     scope_model = registry.get_model("api_keys", "APIKeyScope")
 

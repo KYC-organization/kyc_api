@@ -16,6 +16,7 @@ from apps.verifications.services.processing import (
     ERROR_MAX_ATTEMPTS_EXCEEDED,
     enqueue_verification_processing,
     get_max_processing_attempts,
+    invoke_verification_usage_recorder,
     schedule_verification_terminal_notification,
 )
 
@@ -96,6 +97,7 @@ def _fail_verification_at_cap(
             "error_code": ERROR_MAX_ATTEMPTS_EXCEEDED,
         },
     )
+    invoke_verification_usage_recorder(verification)
     schedule_verification_terminal_notification(verification)
 
 
