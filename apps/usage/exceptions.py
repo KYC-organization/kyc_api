@@ -21,6 +21,10 @@ class UsageError(Exception):
             self.http_status = http_status
         super().__init__(self.message)
 
+    def to_payload(self) -> dict[str, str]:
+        """Sérialise l'erreur métier au format JSON uniforme {code, detail}."""
+        return {"code": self.code, "detail": self.message}
+
 
 class UsageRecordImmutabilityError(UsageError):
     """Levée lors d'une tentative de modification ou suppression d'un UsageRecord."""

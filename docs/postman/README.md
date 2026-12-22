@@ -32,7 +32,7 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
 
 - **Aucune route avec slash final** (`/api/v1/health`, `/api/v1/auth/login`, `/api/v1/verifications`, etc.).
 - **Surface Dashboard & Interne** : authentification par **session Django + MFA + CSRF**. Les scripts de test lisent automatiquement le cookie `csrftoken` (ou le champ `csrfToken`) et mettent à jour la variable `{{csrf_token}}` envoyée dans l'en-tête `X-CSRFToken`.
-- **Surface API B2B** (`/api/v1/api-keys/me`, `/api/v1/verifications`, `/api/v1/verifications/{{verification_id}}`, `/api/v1/webhooks`, `/api/v1/webhooks/deliveries`, `/api/v1/webhooks/deliveries/{{webhook_delivery_id}}`) : authentification uniquement par en-tête `Authorization: Api-Key {{api_key}}`, **sans aucun cookie** (`disableCookies: true` configuré sur chaque requête B2B).
+- **Surface API B2B** (`/api/v1/api-keys/me`, `/api/v1/verifications`, `/api/v1/verifications/{{verification_id}}`, `/api/v1/webhooks`, `/api/v1/webhooks/deliveries`, `/api/v1/webhooks/deliveries/{{webhook_delivery_id}}`, `/api/v1/usage/summary`, `/api/v1/usage/records`) : authentification uniquement par en-tête `Authorization: Api-Key {{api_key}}`, **sans aucun cookie** (`disableCookies: true` configuré sur chaque requête B2B).
 - **Secrets affichés une seule fois** :
   - Lors de `POST /api/v1/companies/{{company_id}}/api-keys` (et lors d'une rotation), le script de test enregistre immédiatement `raw_key` dans `{{api_key}}` et `id` dans `{{api_key_id}}`.
   - Lors de `POST /api/v1/companies/{{company_id}}/webhooks` (et `POST .../rotate-secret`), le script de test enregistre immédiatement `signing_secret` dans `{{webhook_signing_secret}}` et `id` dans `{{webhook_id}}`.
@@ -62,7 +62,7 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
    - Revenir sur la session Owner/Admin de l'entreprise.
    - Consulter le profil (`GET /api/v1/companies/{{company_id}}`), les rôles (`GET .../roles` capture un `{{role_id}}`), créer/modifier/supprimer un rôle personnalisé, inviter un membre (`POST .../invitations`), lister l'équipe (`GET .../members`).
 6. **05. Clés API**
-   - `POST /api/v1/companies/{{company_id}}/api-keys` avec les scopes `["api_key:whoami", "verifications:create", "verifications:read", "webhooks:read"]` : capture `{{api_key}}` et `{{api_key_id}}`.
+   - `POST /api/v1/companies/{{company_id}}/api-keys` avec les scopes `["api_key:whoami", "verifications:create", "verifications:read", "webhooks:read", "usage:read"]` : capture `{{api_key}}` et `{{api_key_id}}`.
    - `GET /api/v1/api-keys/me` : valide la clé B2B sans cookie.
    - Tester éventuellement `POST .../rotate` (met à jour `{{api_key}}` et `{{api_key_id}}`) puis `POST .../revoke` sur l'ancienne clé.
 7. **06. Vérifications B2B**
@@ -75,7 +75,11 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
    - **Dashboard (session + MFA + CSRF)** : `POST /api/v1/companies/{{company_id}}/webhooks` (capture `{{webhook_id}}` et `{{webhook_signing_secret}}` affiché une seule fois), `GET .../webhooks`, `GET .../webhooks/{{webhook_id}}`, `PATCH .../webhooks/{{webhook_id}}`, `POST .../rotate-secret` (rotation immédiate), `GET .../webhooks/deliveries` (capture `{{webhook_delivery_id}}`), `GET .../webhooks/deliveries/{{webhook_delivery_id}}`, puis `DELETE .../webhooks/{{webhook_id}}` (*soft-delete* conservant l'historique).
    - **API B2B (sans cookie, scope `webhooks:read`, lecture seule)** : `GET /api/v1/webhooks`, `GET /api/v1/webhooks/deliveries` et `GET /api/v1/webhooks/deliveries/{{webhook_delivery_id}}`.
    - **Cas d'erreur** : URL HTTP/locale rejetée par anti-SSRF (`400`), filtre de livraison invalide (`400 INVALID_FILTER_PARAMETER`), mutation sur `/api/v1/webhooks` refusée (`405`).
-9. **02. Auth — Déconnexion**
+9. **09. Consommation (Dashboard & API B2B)**
+   - **Dashboard (session + MFA + RBAC `usage.read`, Owner/Admin/Analyst uniquement ; Viewer refusé en `403`)** : `GET /api/v1/companies/{{company_id}}/usage/summary` (agrégats UTC, ventilations et série `day`/`month` sans PII ni prix) et `GET /api/v1/companies/{{company_id}}/usage/records` (liste paginée des `UsageRecord` immuables).
+   - **API B2B (sans cookie, scope `usage:read`, lecture seule)** : `GET /api/v1/usage/summary` et `GET /api/v1/usage/records`, strictement cloisonnés sur le couple `(company_id, environment)` de la clé API.
+   - **Cas d'erreur** : filtre invalide (`400 INVALID_USAGE_FILTER`), plage supérieure à `366` jours en `granularity=day` (`400 USAGE_RANGE_TOO_LARGE`), filtre `environment` divergent sur surface B2B (`400`), mutation sur `/api/v1/usage/records` refusée (`405`).
+10. **02. Auth — Déconnexion**
    - `POST /api/v1/auth/logout` (`204 No Content`).
 
 ---

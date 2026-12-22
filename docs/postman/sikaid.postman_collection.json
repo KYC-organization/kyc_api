@@ -1728,6 +1728,7 @@
                   "    pm.expect(data.scopes).to.include('verifications:create');",
                   "    pm.expect(data.scopes).to.include('verifications:read');",
                   "    pm.expect(data.scopes).to.include('webhooks:read');",
+                  "    pm.expect(data.scopes).to.include('usage:read');",
                   "    pm.environment.set('api_key', data.raw_key);",
                   "    pm.environment.set('api_key_id', data.id);",
                   "});"
@@ -1770,7 +1771,7 @@
             "description": "Crée une clé API sandbox avec les scopes B2B complets. La clé brute (raw_key) n'est retournée qu'une seule fois : le script la stocke automatiquement dans {{api_key}} et son identifiant dans {{api_key_id}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Cle Sandbox Demo\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\",\n    \"verifications:create\",\n    \"verifications:read\",\n    \"webhooks:read\"\n  ],\n  \"ttl_days\": 30\n}",
+              "raw": "{\n  \"name\": \"Cle Sandbox Demo\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\",\n    \"verifications:create\",\n    \"verifications:read\",\n    \"webhooks:read\",\n    \"usage:read\"\n  ],\n  \"ttl_days\": 30\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4547,6 +4548,651 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"url\": \"{{webhook_url}}\",\n  \"events\": [\n    \"verification.completed\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09. Consommation",
+      "description": "Consultation lecture seule de la consommation (UsageRecord immuables et agrégats UTC) côté Dashboard (usage.read ; Viewer 403) et B2B (scope usage:read).",
+      "item": [
+        {
+          "name": "GET Résumé consommation (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Agrégats UTC sans PII ni données tarifaires', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.timezone).to.eql('UTC');",
+                  "    pm.expect(body).to.have.property('totals');",
+                  "    pm.expect(body).to.have.property('timeseries');",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/usage/summary?granularity=day",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "usage",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "granularity",
+                  "value": "day"
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "{{usage_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{usage_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "billing_status",
+                  "value": "counted",
+                  "disabled": true
+                },
+                {
+                  "key": "operation_type",
+                  "value": "document_verification",
+                  "disabled": true
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "disabled": true
+                },
+                {
+                  "key": "comparison_result",
+                  "value": "match",
+                  "disabled": true
+                },
+                {
+                  "key": "api_key_id",
+                  "value": "{{api_key_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Résumé agrégé UTC (totaux, ventilations et série temporelle) côté Dashboard (session + MFA + permission usage.read ; Viewer refusé en 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Historique consommation UsageRecord (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste paginée UsageRecord sans PII ni prix', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    body.results.forEach(rec => {",
+                  "        pm.expect(['counted', 'not_counted', 'pending_rule']).to.include(rec.billing_status);",
+                  "        pm.expect(rec).to.not.have.property('is_billable');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/usage/records?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "usage",
+                "records"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "{{usage_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{usage_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "billing_status",
+                  "value": "counted",
+                  "disabled": true
+                },
+                {
+                  "key": "operation_type",
+                  "value": "document_verification",
+                  "disabled": true
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "disabled": true
+                },
+                {
+                  "key": "comparison_result",
+                  "value": "match",
+                  "disabled": true
+                },
+                {
+                  "key": "api_key_id",
+                  "value": "{{api_key_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Liste paginée des UsageRecord immuables côté Dashboard (aucune PII, aucun prix)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Résumé consommation (API B2B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Agrégats UTC sans PII ni données tarifaires', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.timezone).to.eql('UTC');",
+                  "    pm.expect(body).to.have.property('totals');",
+                  "    pm.expect(body).to.have.property('timeseries');",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/usage/summary?granularity=day",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usage",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "granularity",
+                  "value": "day"
+                },
+                {
+                  "key": "from",
+                  "value": "{{usage_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{usage_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "billing_status",
+                  "value": "counted",
+                  "disabled": true
+                },
+                {
+                  "key": "operation_type",
+                  "value": "document_verification",
+                  "disabled": true
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "disabled": true
+                },
+                {
+                  "key": "comparison_result",
+                  "value": "match",
+                  "disabled": true
+                },
+                {
+                  "key": "api_key_id",
+                  "value": "{{api_key_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Surface B2B lecture seule (Authorization: Api-Key {{api_key}}, scope usage:read, sans cookie). Filtrée strictement par (company_id, environment)."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "GET Historique consommation UsageRecord (API B2B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Liste paginée UsageRecord sans PII ni prix', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.results).to.be.an('array');",
+                  "    body.results.forEach(rec => {",
+                  "        pm.expect(['counted', 'not_counted', 'pending_rule']).to.include(rec.billing_status);",
+                  "        pm.expect(rec).to.not.have.property('is_billable');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{api_key}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/usage/records?page=1&page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usage",
+                "records"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "from",
+                  "value": "{{usage_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{usage_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "verification_status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "billing_status",
+                  "value": "counted",
+                  "disabled": true
+                },
+                {
+                  "key": "operation_type",
+                  "value": "document_verification",
+                  "disabled": true
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "disabled": true
+                },
+                {
+                  "key": "comparison_result",
+                  "value": "match",
+                  "disabled": true
+                },
+                {
+                  "key": "api_key_id",
+                  "value": "{{api_key_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Historique paginé des UsageRecord via clé API (scope usage:read, sans cookie, cloisonné sur (company_id, environment))."
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Scénarios négatifs consommation (filtres invalides 400, plage > 366j en day 400, B2B lecture seule 405).",
+          "item": [
+            {
+              "name": "GET Filtre billing_status invalide (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () { pm.response.to.have.status(400); });",
+                      "pm.test('Code INVALID_USAGE_FILTER retourné', function () { pm.expect(pm.response.json().code).to.eql('INVALID_USAGE_FILTER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/usage/records?billing_status=invalid_status",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "usage",
+                    "records"
+                  ],
+                  "query": [
+                    {
+                      "key": "billing_status",
+                      "value": "invalid_status"
+                    }
+                  ]
+                },
+                "description": "Vérifie le rejet 400 INVALID_USAGE_FILTER sur paramètre invalide (jamais 500)."
+              },
+              "response": []
+            },
+            {
+              "name": "GET Plage supérieure à 366 jours en granularity=day (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () { pm.response.to.have.status(400); });",
+                      "pm.test('Code USAGE_RANGE_TOO_LARGE retourné', function () { pm.expect(pm.response.json().code).to.eql('USAGE_RANGE_TOO_LARGE'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/usage/summary?from=2025-01-01&to=2026-01-03&granularity=day",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "usage",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2025-01-01"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-01-03"
+                    },
+                    {
+                      "key": "granularity",
+                      "value": "day"
+                    }
+                  ]
+                },
+                "description": "Vérifie le plafond maximal de 366 jours pour granularity=day (400 USAGE_RANGE_TOO_LARGE)."
+              },
+              "response": []
+            },
+            {
+              "name": "GET Environnement divergent sur API B2B (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400 Bad Request', function () { pm.response.to.have.status(400); });",
+                      "pm.test('Code INVALID_USAGE_FILTER retourné', function () { pm.expect(pm.response.json().code).to.eql('INVALID_USAGE_FILTER'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/usage/summary?environment=live",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usage",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "environment",
+                      "value": "live"
+                    }
+                  ]
+                },
+                "description": "Vérifie qu'une clé API sandbox ne peut pas interroger environment=live."
+              },
+              "response": [],
+              "protocolProfileBehavior": {
+                "disableCookies": true
+              }
+            },
+            {
+              "name": "POST Mutation refusée sur surface B2B consommation (405)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 405 Method Not Allowed', function () { pm.response.to.have.status(405); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Api-Key {{api_key}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/usage/records",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usage",
+                    "records"
+                  ]
+                },
+                "description": "Vérifie que /api/v1/usage/records est strictement en lecture seule.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
                   "options": {
                     "raw": {
                       "language": "json"
