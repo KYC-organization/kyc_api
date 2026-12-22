@@ -10,6 +10,7 @@ from kombu import Queue
 from config.settings.validators import (
     parse_api_key_peppers,
     parse_verification_data_encryption_keys,
+    parse_webhook_secret_encryption_keys,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -61,6 +62,7 @@ INSTALLED_APPS = [
     "apps.api_keys",
     "apps.audit_logs",
     "apps.verifications",
+    "apps.webhooks",
 ]
 
 MIDDLEWARE = [
@@ -157,6 +159,31 @@ VERIFICATION_MAX_DECLARED_DATA_BYTES: int = env.int(
     "VERIFICATION_MAX_DECLARED_DATA_BYTES",
     default=4096,
 )
+# Clés Fernet versionnées dédiées au chiffrement au repos des secrets HMAC webhook.
+WEBHOOK_SECRET_ENCRYPTION_KEYS: dict[int, str] = parse_webhook_secret_encryption_keys(
+    env.json("WEBHOOK_SECRET_ENCRYPTION_KEYS", default={})
+)
+WEBHOOK_SECRET_ACTIVE_KEY_VERSION: int = env.int(
+    "WEBHOOK_SECRET_ACTIVE_KEY_VERSION",
+    default=1,
+)
+# Exception HTTP / IP privée autorisée uniquement en dev/test (strictement interdite en prod).
+WEBHOOK_ALLOW_INSECURE_URLS: bool = env.bool("WEBHOOK_ALLOW_INSECURE_URLS", default=False)
+WEBHOOK_REQUEST_TIMEOUT_SECONDS: float = env.float("WEBHOOK_REQUEST_TIMEOUT_SECONDS", default=10.0)
+WEBHOOK_MAX_DELIVERY_ATTEMPTS: int = env.int("WEBHOOK_MAX_DELIVERY_ATTEMPTS", default=5)
+WEBHOOK_RETRY_BASE_DELAY_SECONDS: int = env.int("WEBHOOK_RETRY_BASE_DELAY_SECONDS", default=15)
+WEBHOOK_RETRY_MAX_DELAY_SECONDS: int = env.int("WEBHOOK_RETRY_MAX_DELAY_SECONDS", default=3600)
+WEBHOOK_STALE_DELIVERING_SECONDS: int = env.int("WEBHOOK_STALE_DELIVERING_SECONDS", default=300)
+WEBHOOK_STALE_PENDING_SECONDS: int = env.int("WEBHOOK_STALE_PENDING_SECONDS", default=300)
+WEBHOOK_RECOVERY_INTERVAL_SECONDS: float = env.float(
+    "WEBHOOK_RECOVERY_INTERVAL_SECONDS",
+    default=120.0,
+)
+WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS: int = env.int(
+    "WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS",
+    default=300,
+)
+WEBHOOK_MAX_ENDPOINTS_PER_ENV: int = env.int("WEBHOOK_MAX_ENDPOINTS_PER_ENV", default=10)
 
 # E-mails : SMTP par défaut ; console en dev et locmem en test.
 EMAIL_BACKEND: str = env(

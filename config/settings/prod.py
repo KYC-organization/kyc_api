@@ -10,6 +10,9 @@ from config.settings.base import (
     VERIFICATION_DATA_ACTIVE_KEY_VERSION,
     VERIFICATION_DATA_ENCRYPTION_KEYS,
     VERIFICATION_SIMULATED_SCENARIO,
+    WEBHOOK_ALLOW_INSECURE_URLS,
+    WEBHOOK_SECRET_ACTIVE_KEY_VERSION,
+    WEBHOOK_SECRET_ENCRYPTION_KEYS,
     env,
 )
 from config.settings.validators import (
@@ -17,6 +20,8 @@ from config.settings.validators import (
     validate_production_settings,
     validate_production_verification_crypto_settings,
     validate_production_verification_settings,
+    validate_production_webhook_crypto_settings,
+    validate_production_webhook_settings,
 )
 
 DEBUG = False
@@ -33,6 +38,13 @@ validate_production_verification_crypto_settings(
     mfa_encryption_key=MFA_ENCRYPTION_KEY,
 )
 validate_production_verification_settings(VERIFICATION_SIMULATED_SCENARIO)
+validate_production_webhook_crypto_settings(
+    WEBHOOK_SECRET_ENCRYPTION_KEYS,
+    WEBHOOK_SECRET_ACTIVE_KEY_VERSION,
+    mfa_encryption_key=MFA_ENCRYPTION_KEY,
+    verification_data_encryption_keys=VERIFICATION_DATA_ENCRYPTION_KEYS,
+)
+validate_production_webhook_settings(allow_insecure_urls=WEBHOOK_ALLOW_INSECURE_URLS)
 
 CORS_ALLOW_ALL_ORIGINS = False
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
