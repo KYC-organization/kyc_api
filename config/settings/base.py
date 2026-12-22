@@ -186,7 +186,7 @@ VERIFICATION_MAX_DOCUMENT_BYTES: int = env.int(
 VERIFICATION_ALLOWED_CONTENT_TYPES: tuple[str, ...] = tuple(
     env.list(
         "VERIFICATION_ALLOWED_CONTENT_TYPES",
-        default=["image/jpeg", "image/png", "image/webp"],
+        default=["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
     )
 )
 VERIFICATION_MIN_IMAGE_DIMENSION: int = env.int(

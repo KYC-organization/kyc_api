@@ -22,6 +22,7 @@ SikaID sépare strictement **l'extraction documentaire** (responsabilité du mot
 ### 2.1 Règle absolue sur les images
 - Les images sont transmises **telles que reçues** par SikaID (**octets originaux** + `content_type` détecté par *magic bytes*).
 - **Aucun ré-encodage, aucune recompression et aucune conversion de format** n'est effectué côté SikaID (préservation intégrale de la qualité et de l'empreinte SHA-256).
+- **Orientation EXIF** : SikaID n'applique aucune rotation avant envoi ; le moteur doit donc gérer l'orientation EXIF en mémoire lors du décodage (ex. `ImageOps.exif_transpose` après décodage `pillow-heif` / Pillow, fréquent sur les photos iPhone HEIC/JPEG).
 
 ### 2.2 Signature Python de référence (`apps/verifications/engine/base.py`)
 
@@ -49,9 +50,9 @@ class DocumentProcessingEngine(Protocol):
 | Paramètre | Type | Obligatoire (CNI TG) | Contraintes / valeurs autorisées |
 | --- | --- | --- | --- |
 | `front_image` | `bytes` (ou binaire multipart) | Oui | Octets originaux (≤ 5 Mo par face) |
-| `front_content_type` | `str` | Oui | `image/jpeg`, `image/png`, `image/webp` |
+| `front_content_type` | `str` | Oui | `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif` |
 | `back_image` | `bytes` | Oui | Octets originaux (≤ 5 Mo par face) |
-| `back_content_type` | `str` | Oui | `image/jpeg`, `image/png`, `image/webp` |
+| `back_content_type` | `str` | Oui | `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif` |
 | `document_type` | `str` | Oui | `"national_id"` (MVP) |
 | `country` | `str` | Oui | Code ISO 3166-1 alpha-2 majuscule (`"TG"`) |
 
@@ -240,7 +241,7 @@ Chaque entrée de `errors` suit la structure :
 2. **Relation `front_document_number` / `mrz_document_number`** : sur les différentes générations de CNI togolaises, ces deux numéros sont-ils toujours indépendants ou existe-t-il une règle de correspondance selon la série/année d'émission ?
 3. **Dates MRZ (`AAMMJJ`)** : le moteur garantit-il la conversion en ISO 8601 `YYYY-MM-DD`, et quelle règle de pivot de siècle utilise-t-il pour distinguer `19xx` et `20xx` sur `date_of_birth` vs `expiry_date` ?
 4. **Calibration de `confidence`** : les scores `0..1` sont-ils disponibles champ par champ, et quels seuils de confiance recommandez-vous sur votre jeu de validation pour `document_number`/`date_of_birth` (défaut SikaID : `0.85`) et les noms (défaut SikaID : `0.80`) ?
-5. **Formats et orientation** : le moteur accepte-t-il nativement `image/webp` en plus de JPEG/PNG ? Gère-t-il la rotation automatique (90°/180°/270°) et la détection de faces inversées (`front`/`back` échangés) ?
+5. **Formats et orientation** : le moteur décode-t-il nativement `image/webp`, `image/heic` et `image/heif` en RAM (ex. `pillow-heif` + `exif_transpose`) en plus de JPEG/PNG ? Gère-t-il la rotation automatique (90°/180°/270°) et la détection de faces inversées (`front`/`back` échangés) ?
 6. **MRZ absente ou illisible** : si la bande MRZ au verso est usée mais le recto parfaitement lisible, le moteur renvoie-t-il `mrz: null` + `quality.back_readable: false` (permettant à SikaID de traiter selon la confiance du recto ou de marquer `inconclusive`) ?
 7. **Accents et troncature TD1** : le recto préserve-t-il les accents (`É`, `È`, `À`, etc.) alors que la MRZ est en ASCII pur ? Comment le moteur signale-t-il une troncature de prénoms longs sur la ligne 3 (30 caractères) ?
 8. **Ressources et concurrence** : quelle empreinte RAM/CPU/GPU par appel et le moteur supporte-t-il plusieurs workers concurrents (`CELERY_WORKER_CONCURRENCY`) sans contention excessive ?

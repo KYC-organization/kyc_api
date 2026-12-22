@@ -8,10 +8,14 @@ import warnings
 from dataclasses import dataclass
 from typing import BinaryIO
 
+import pillow_heif
 from django.conf import settings
 from PIL import Image, UnidentifiedImageError
 
 from apps.verifications.exceptions import VerificationValidationError
+
+# Enregistre l'opener HEIF/HEIC dans Pillow sans activer AVIF ni ré-encoder les octets bruts.
+pillow_heif.register_heif_opener()
 
 DocumentSource = bytes | bytearray | memoryview | BinaryIO
 
@@ -21,11 +25,16 @@ MAGIC_CONTENT_TYPE_TO_PILLOW_FORMAT: dict[str, str] = {
     "image/jpeg": "JPEG",
     "image/png": "PNG",
     "image/webp": "WEBP",
+    "image/heic": "HEIF",
+    "image/heif": "HEIF",
 }
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _JPEG_SOI = b"\xff\xd8"
 _JPEG_STANDALONE_MARKERS = frozenset({0x01, *range(0xD0, 0xD8), 0xD8, 0xD9})
+_HEIC_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"hevx"})
+_HEIF_BRANDS = frozenset({b"mif1", b"msf1"})
+_DISALLOWED_ISOBMFF_BRANDS = frozenset({b"avif", b"avis"})
 
 
 @dataclass(frozen=True)
@@ -59,7 +68,7 @@ def get_validation_limits() -> ValidationLimits:
             getattr(
                 settings,
                 "VERIFICATION_ALLOWED_CONTENT_TYPES",
-                ("image/jpeg", "image/png", "image/webp"),
+                ("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"),
             )
         ),
         min_dimension=int(getattr(settings, "VERIFICATION_MIN_IMAGE_DIMENSION", 100)),
@@ -111,6 +120,56 @@ def _read_bounded_bytes(source: DocumentSource, max_bytes: int) -> bytes:
     return raw
 
 
+def _parse_isobmff_box_header(raw_bytes: bytes, pos: int) -> tuple[int, bytes, int] | None:
+    """Lit l'en-tête d'une boîte ISO BMFF et retourne (box_size, box_type, header_size)."""
+    total = len(raw_bytes)
+    if pos + 8 > total:
+        return None
+    box_size = struct.unpack(">I", raw_bytes[pos : pos + 4])[0]
+    box_type = raw_bytes[pos + 4 : pos + 8]
+    if not all(0x20 <= byte <= 0x7E for byte in box_type):
+        return None
+    if box_size == 1:
+        if pos + 16 > total:
+            return None
+        extended_size = struct.unpack(">Q", raw_bytes[pos + 8 : pos + 16])[0]
+        if extended_size < 16:
+            return None
+        return extended_size, box_type, 16
+    # Une taille à 0 (jusqu'à EOF) est refusée pour empêcher les charges polyglottes en queue.
+    if box_size < 8:
+        return None
+    return box_size, box_type, 8
+
+
+def _detect_heif_magic_content_type(raw_bytes: bytes) -> str | None:
+    """Détecte image/heic ou image/heif depuis la boîte ftyp ISO BMFF (sans AVIF)."""
+    header = _parse_isobmff_box_header(raw_bytes, 0)
+    if header is None:
+        return None
+    box_size, box_type, header_size = header
+    if box_type != b"ftyp" or box_size > len(raw_bytes) or box_size < header_size + 8:
+        return None
+
+    major_brand = raw_bytes[header_size : header_size + 4]
+    if major_brand in _DISALLOWED_ISOBMFF_BRANDS:
+        return None
+    if major_brand in _HEIC_BRANDS:
+        return "image/heic"
+    if major_brand not in _HEIF_BRANDS:
+        return None
+
+    # Inspecte les brands compatibles pour écarter un conteneur mif1 réservé à AVIF.
+    compat_start = header_size + 8
+    compat_brands = {
+        raw_bytes[offset : offset + 4]
+        for offset in range(compat_start, box_size - 3, 4)
+    }
+    if compat_brands & _DISALLOWED_ISOBMFF_BRANDS and not (compat_brands & _HEIC_BRANDS):
+        return None
+    return "image/heif"
+
+
 def _detect_magic_content_type(raw_bytes: bytes, allowed: frozenset[str]) -> str:
     """Détecte le type MIME uniquement par octets magiques, sans nom de fichier ni en-tête."""
     detected: str | None = None
@@ -120,6 +179,8 @@ def _detect_magic_content_type(raw_bytes: bytes, allowed: frozenset[str]) -> str
         detected = "image/png"
     elif len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
         detected = "image/webp"
+    else:
+        detected = _detect_heif_magic_content_type(raw_bytes)
 
     if detected is None or detected not in allowed:
         raise VerificationValidationError(
@@ -231,6 +292,35 @@ def _scan_jpeg_entropy_to_eoi(raw_bytes: bytes, start_pos: int) -> int:
     raise VerificationValidationError("Marqueur de fin JPEG absent.", code="CORRUPTED_DOCUMENT")
 
 
+def _assert_no_trailing_payload_isobmff(raw_bytes: bytes) -> None:
+    """Vérifie que les boîtes ISO BMFF (HEIC/HEIF) atteignent exactement EOF sans polyglotte."""
+    pos = 0
+    total = len(raw_bytes)
+    seen_boxes: set[bytes] = set()
+    while pos < total:
+        header = _parse_isobmff_box_header(raw_bytes, pos)
+        if header is None or pos + header[0] > total:
+            # Si les boîtes HEIF essentielles ont déjà été lues, il s'agit de données en queue.
+            if {b"ftyp", b"meta", b"mdat"}.issubset(seen_boxes):
+                raise VerificationValidationError(
+                    "Contenu inattendu détecté après la fin du fichier HEIF/HEIC.",
+                    code="POLYGLOT_DOCUMENT_REJECTED",
+                )
+            raise VerificationValidationError(
+                "Structure HEIF/HEIC tronquée ou invalide.",
+                code="CORRUPTED_DOCUMENT",
+            )
+        box_size, box_type, _ = header
+        seen_boxes.add(box_type)
+        pos += box_size
+
+    if not {b"ftyp", b"meta"}.issubset(seen_boxes):
+        raise VerificationValidationError(
+            "Boîtes ISO BMFF obligatoires absentes du fichier HEIF/HEIC.",
+            code="CORRUPTED_DOCUMENT",
+        )
+
+
 def _assert_container_boundaries(raw_bytes: bytes, content_type: str) -> None:
     """Rejette les charges polyglottes ajoutées après la fin valide du conteneur image."""
     if content_type == "image/png":
@@ -246,6 +336,9 @@ def _assert_container_boundaries(raw_bytes: bytes, content_type: str) -> None:
                 "Contenu inattendu détecté après la fin du fichier JPEG.",
                 code="POLYGLOT_DOCUMENT_REJECTED",
             )
+        return
+    if content_type in ("image/heic", "image/heif"):
+        _assert_no_trailing_payload_isobmff(raw_bytes)
 
 
 def _check_dimensions(width: int, height: int, limits: ValidationLimits) -> None:

@@ -92,7 +92,7 @@ docker compose cp web:/tmp/demo_front.jpg "$env:TEMP\sikaid_demo_front.jpg"
 docker compose cp web:/tmp/demo_back.jpg "$env:TEMP\sikaid_demo_back.jpg"
 ```
 
-Dans Postman, pour chaque requête `POST /api/v1/verifications` (onglet **Body > form-data**), attachez `sikaid_demo_front.jpg` au champ fichier `front` et `sikaid_demo_back.jpg` au champ fichier `back`.
+Dans Postman, pour chaque requête `POST /api/v1/verifications` (onglet **Body > form-data**), attachez `sikaid_demo_front.jpg` au champ fichier `front` et `sikaid_demo_back.jpg` au champ fichier `back`. L'API accepte les formats `image/jpeg`, `image/png`, `image/webp`, `image/heic` et `image/heif` (validés par *magic bytes*, stockés intacts sans ré-encodage).
 
 > **Rappel sécurité** : ne placez jamais de vraie CNI, photo d'identité ou donnée personnelle réelle dans Postman ni dans le dépôt Git. Les valeurs de `declared_data` présentes dans la collection (`EXÉMPLETEST`, `Prénom Démo-Un`, `1990-01-01`, `0000-111-2222`, `Ville-Démo`) sont 100 % fictives et alignées sur le scénario simulé `perfect`.
 

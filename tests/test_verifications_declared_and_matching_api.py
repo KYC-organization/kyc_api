@@ -1,6 +1,7 @@
 """Tests d'intégration Phase 5B : chiffrement, POST verification, worker, GET, purge, zéro PII."""
 
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -11,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import pillow_heif
 import pytest
 from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
@@ -953,3 +955,104 @@ def test_verdicts_are_strictly_isolated_by_company_and_environment(tmp_path: Pat
             **_auth_headers(key_a_live),
         )
         assert other_env_resp.status_code == 404
+
+
+@pytest.mark.django_db
+def test_heic_and_heif_end_to_end_raw_bytes_and_content_type_forwarding(
+    tmp_path: Path,
+) -> None:
+    """HEIC/HEIF sont stockés sans réencodage (SHA-256 intact) et transmis bruts au moteur."""
+    pillow_heif.register_heif_opener()
+
+    client = APIClient()
+    company, _, raw_key = _create_tenant_and_key("heic-e2e")
+    front_heic_bytes = _make_image_bytes("HEIF")
+    back_heif_ba = bytearray(_make_image_bytes("HEIF"))
+    back_heif_ba[8:12] = b"mif1"
+    back_heif_bytes = bytes(back_heif_ba)
+
+    captured: dict[str, object] = {}
+
+    class _CapturingEngine(SimulatedDocumentEngine):
+        def process_document(
+            self,
+            front_image: bytes,
+            back_image: bytes | None = None,
+            document_type: str = "national_id",
+            country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
+        ) -> EngineProcessingResult:
+            captured["front_image"] = front_image
+            captured["back_image"] = back_image
+            captured["front_content_type"] = front_content_type
+            captured["back_content_type"] = back_content_type
+            return super().process_document(
+                front_image,
+                back_image,
+                document_type,
+                country,
+                front_content_type=front_content_type,
+                back_content_type=back_content_type,
+            )
+
+    with (
+        override_settings(
+            PRIVATE_STORAGE_ROOT=tmp_path,
+            API_KEY_PEPPERS=_TEST_PEPPERS,
+            API_KEY_ACTIVE_PEPPER_VERSION=1,
+            VERIFICATION_DATA_ENCRYPTION_KEYS={1: _KEY_V1},
+            VERIFICATION_DATA_ACTIVE_KEY_VERSION=1,
+        ),
+        patch("apps.verifications.services.verifications._enqueue_after_commit"),
+    ):
+        post_resp = client.post(
+            "/api/v1/verifications",
+            data={
+                "mode": VerificationMode.VERIFICATION,
+                "declared_data": json.dumps(SYNTHETIC_CNI_DECLARED_DATA),
+                # Noms volontairement génériques : détection stricte par magic bytes uniquement.
+                "front": SimpleUploadedFile(
+                    "upload_1.bin",
+                    front_heic_bytes,
+                    content_type="application/octet-stream",
+                ),
+                "back": SimpleUploadedFile(
+                    "upload_2.bin",
+                    back_heif_bytes,
+                    content_type="application/octet-stream",
+                ),
+            },
+            format="multipart",
+            **_auth_headers(raw_key),
+        )
+        assert post_resp.status_code == 201
+        payload = post_resp.json()
+        assert [doc["content_type"] for doc in payload["documents"]] == [
+            "image/heic",
+            "image/heif",
+        ]
+
+        verif_id = uuid.UUID(payload["id"])
+        docs = {
+            doc.document_side: doc
+            for doc in VerificationDocument.objects.filter(verification_id=verif_id)
+        }
+        assert docs["front"].storage_key.endswith(".heic")
+        assert docs["back"].storage_key.endswith(".heif")
+        assert docs["front"].sha256 == hashlib.sha256(front_heic_bytes).hexdigest()
+        assert docs["back"].sha256 == hashlib.sha256(back_heif_bytes).hexdigest()
+
+        run_verification_processing(verif_id, engine=_CapturingEngine(scenario=SCENARIO_PERFECT))
+
+        assert captured["front_image"] == front_heic_bytes
+        assert captured["back_image"] == back_heif_bytes
+        assert captured["front_content_type"] == "image/heic"
+        assert captured["back_content_type"] == "image/heif"
+
+        get_resp = client.get(f"/api/v1/verifications/{verif_id}", **_auth_headers(raw_key))
+        assert get_resp.status_code == 200
+        assert get_resp.json()["status"] == VerificationStatus.COMPLETED
+        assert get_resp.json()["comparison_result"] == VerificationComparisonResult.MATCH
+        assert Verification.objects.get(pk=verif_id, company=company).declared_data_encrypted == ""
