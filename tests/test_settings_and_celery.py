@@ -185,12 +185,18 @@ def test_celery_reliability_queues_and_visibility_timeout_coherence() -> None:
     assert settings.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP is True
 
     queue_names = {queue.name for queue in settings.CELERY_TASK_QUEUES}
-    assert {"default", "verifications", "maintenance"}.issubset(queue_names)
+    assert {"default", "verifications", "webhooks", "maintenance"}.issubset(queue_names)
     for queue in settings.CELERY_TASK_QUEUES:
         assert queue.routing_key == queue.name
     assert settings.CELERY_TASK_ROUTES["apps.verifications.tasks.process_verification"] == {
         "queue": "verifications",
     }
+    assert settings.CELERY_TASK_ROUTES["apps.webhooks.tasks.deliver_webhook"] == {
+        "queue": "webhooks",
+    }
+    assert settings.CELERY_TASK_ROUTES[
+        "apps.webhooks.tasks.recover_stalled_webhook_deliveries"
+    ] == {"queue": "maintenance"}
 
     soft_limit = settings.VERIFICATION_TASK_SOFT_TIME_LIMIT
     hard_limit = settings.VERIFICATION_TASK_TIME_LIMIT
@@ -221,6 +227,7 @@ def test_celery_beat_schedule_and_docker_compose_mounts() -> None:
     schedule = settings.CELERY_BEAT_SCHEDULE
     assert "recover-stalled-verifications" in schedule
     assert "purge-expired-verification-documents" in schedule
+    assert "recover-stalled-webhook-deliveries" in schedule
     assert schedule["recover-stalled-verifications"]["task"] == (
         "apps.verifications.tasks.recover_stalled_verifications"
     )
@@ -232,6 +239,12 @@ def test_celery_beat_schedule_and_docker_compose_mounts() -> None:
     )
     assert schedule["purge-expired-verification-documents"]["options"] == {"queue": "maintenance"}
     assert schedule["purge-expired-verification-documents"]["schedule"] > 0
+
+    assert schedule["recover-stalled-webhook-deliveries"]["task"] == (
+        "apps.webhooks.tasks.recover_stalled_webhook_deliveries"
+    )
+    assert schedule["recover-stalled-webhook-deliveries"]["options"] == {"queue": "maintenance"}
+    assert schedule["recover-stalled-webhook-deliveries"]["schedule"] > 0
 
     compose_path = Path(settings.BASE_DIR) / "docker-compose.yml"
     compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
@@ -246,6 +259,6 @@ def test_celery_beat_schedule_and_docker_compose_mounts() -> None:
     worker_volumes = services["celery_worker"].get("volumes", [])
     assert any("private_storage" in str(vol) for vol in worker_volumes)
     worker_cmd = " ".join(services["celery_worker"]["command"])
-    assert "default,verifications,maintenance" in worker_cmd
+    assert "default,verifications,webhooks,maintenance" in worker_cmd
 
 

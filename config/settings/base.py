@@ -315,6 +315,7 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_QUEUES = (
     Queue("default", routing_key="default"),
     Queue("verifications", routing_key="verifications"),
+    Queue("webhooks", routing_key="webhooks"),
     Queue("maintenance", routing_key="maintenance"),
 )
 CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
@@ -322,6 +323,8 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
     "apps.verifications.tasks.recover_stalled_verifications": {"queue": "maintenance"},
     "apps.verifications.tasks.purge_expired_verification_documents": {"queue": "maintenance"},
     "apps.users.tasks.purge_expired_consumed_mfa_challenges": {"queue": "maintenance"},
+    "apps.webhooks.tasks.deliver_webhook": {"queue": "webhooks"},
+    "apps.webhooks.tasks.recover_stalled_webhook_deliveries": {"queue": "maintenance"},
 }
 
 # Traitement asynchrone des vérifications (Phase 4) : moteur, délais et plafond unique.
@@ -394,6 +397,11 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "purge-expired-verification-documents": {
         "task": "apps.verifications.tasks.purge_expired_verification_documents",
         "schedule": VERIFICATION_PURGE_INTERVAL_SECONDS,
+        "options": {"queue": "maintenance"},
+    },
+    "recover-stalled-webhook-deliveries": {
+        "task": "apps.webhooks.tasks.recover_stalled_webhook_deliveries",
+        "schedule": WEBHOOK_RECOVERY_INTERVAL_SECONDS,
         "options": {"queue": "maintenance"},
     },
 }
