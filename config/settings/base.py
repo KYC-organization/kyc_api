@@ -416,4 +416,13 @@ LOGGING = {
         "handlers": ["console"],
         "level": env("DJANGO_LOG_LEVEL", default="INFO"),
     },
+    "loggers": {
+        # Empêche httpx/httpcore de logger en INFO le chemin ou la query des URL webhook.
+        "httpx": {
+            "level": "WARNING",
+        },
+        "httpcore": {
+            "level": "WARNING",
+        },
+    },
 }
