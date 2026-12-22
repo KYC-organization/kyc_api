@@ -1,0 +1,112 @@
+# Collection Postman SikaID
+
+Ce dossier contient la collection Postman officielle de l'API SikaID (format **Postman Collection v2.1**) et son environnement local sans aucun secret ni donnée réelle.
+
+## Fichiers
+
+- `sikaid.postman_collection.json` : collection complète structurée dans l'ordre du parcours fonctionnel, avec scripts de test (`pm.test`), capture automatique du cookie `csrftoken`, capture automatique de `raw_key` (affichée une seule fois) et capture des identifiants (`company_id`, `application_id`, `api_key_id`, `verification_id`, etc.).
+- `sikaid.local.postman_environment.json` : variables d'environnement locales (`base_url=http://127.0.0.1:8000` et variables vides ou factices). **Ne jamais commiter de mots de passe, clés API, jetons ou données personnelles réels dans ce fichier.**
+
+---
+
+## Prérequis locaux
+
+1. Démarrer la stack Docker Compose (`db`, `redis`, `web`, `celery_worker`, `celery_beat`) et vérifier que les migrations sont appliquées.
+2. Vérifier que `GET http://127.0.0.1:8000/api/v1/health` répond `200 OK`.
+3. Préparer deux images **factices** sur votre poste pour les requêtes multipart de vérification (voir section « Images de test factices » ci-dessous).
+
+---
+
+## Import dans Postman
+
+1. Ouvrir Postman puis cliquer sur **Import**.
+2. Importer `docs/postman/sikaid.postman_collection.json`.
+3. Importer `docs/postman/sikaid.local.postman_environment.json`.
+4. Sélectionner l'environnement **SikaID - Local** en haut à droite.
+5. Renseigner localement dans votre copie d'environnement (sans jamais exporter/commiter) :
+   - `user_password` : mot de passe fort de test local (ex. généré localement).
+
+---
+
+## Contraintes respectées par la collection
+
+- **Aucune route avec slash final** (`/api/v1/health`, `/api/v1/auth/login`, `/api/v1/verifications`, etc.).
+- **Surface Dashboard & Interne** : authentification par **session Django + MFA + CSRF**. Les scripts de test lisent automatiquement le cookie `csrftoken` (ou le champ `csrfToken`) et mettent à jour la variable `{{csrf_token}}` envoyée dans l'en-tête `X-CSRFToken`.
+- **Surface API B2B** (`/api/v1/api-keys/me`, `/api/v1/verifications`, `/api/v1/verifications/{{verification_id}}`) : authentification uniquement par en-tête `Authorization: Api-Key {{api_key}}`, **sans aucun cookie** (`disableCookies: true` configuré sur chaque requête B2B).
+- **Secret de clé API affiché une seule fois** : lors de `POST /api/v1/companies/{{company_id}}/api-keys` (et lors d'une rotation), le script de test enregistre immédiatement `raw_key` dans `{{api_key}}` et `id` dans `{{api_key_id}}`.
+
+---
+
+## Ordre d'exécution recommandé
+
+1. **01. Santé**
+   - `GET /api/v1/health` : vérifie la disponibilité de l'API et de PostgreSQL.
+2. **02. Auth**
+   - `GET /api/v1/auth/csrf` : initialise le cookie `csrftoken` et renseigne `{{csrf_token}}`.
+   - `POST /api/v1/auth/register` : crée un compte utilisateur factice (`202 Accepted`).
+   - Récupérer le jeton de vérification d'email dans les logs locaux du worker/mailhog, renseigner `{{email_verification_token}}`, puis appeler `POST /api/v1/auth/verify-email`.
+   - `POST /api/v1/auth/login` : ouvre la session (ou démarre le challenge pré-auth MFA).
+   - Si la MFA est demandée (`mfa_enrollment_required` ou `mfa_verification_required`) :
+     - Enrôlement : `POST /api/v1/auth/mfa/enroll` (stocke `{{totp_secret}}`), générer le code TOTP à 6 chiffres dans votre application d'authentification locale, renseigner `{{totp_code}}`, puis appeler `POST /api/v1/auth/mfa/confirm` (enregistre un code de secours dans `{{recovery_code}}`).
+     - Connexion ultérieure avec MFA déjà activée : `POST /api/v1/auth/mfa/verify`.
+3. **03. Onboarding**
+   - `POST /api/v1/onboarding/applications` : crée l'entreprise (statut `pending_validation`) et le dossier d'onboarding (`{{company_id}}` et `{{application_id}}` capturés automatiquement).
+   - Si le compte Owner n'avait pas encore la MFA active, compléter l'étape MFA (dossier **02. Auth**).
+4. **07. Interne (validation de l'onboarding)**
+   - Se connecter avec un compte staff interne (`internal_reviewer` ou `internal_super_admin` + MFA).
+   - `POST /api/v1/internal/applications/{{application_id}}/approve-onboarding` : passe l'entreprise de `pending_validation` à `sandbox`.
+   - Optionnel : `POST /api/v1/internal/applications/{{application_id}}/approve-production` pour passer un dossier de production en `active`.
+5. **04. Entreprise**
+   - Revenir sur la session Owner/Admin de l'entreprise.
+   - Consulter le profil (`GET /api/v1/companies/{{company_id}}`), les rôles (`GET .../roles` capture un `{{role_id}}`), créer/modifier/supprimer un rôle personnalisé, inviter un membre (`POST .../invitations`), lister l'équipe (`GET .../members`).
+6. **05. Clés API**
+   - `POST /api/v1/companies/{{company_id}}/api-keys` avec les scopes `["api_key:whoami", "verifications:create", "verifications:read"]` : capture `{{api_key}}` et `{{api_key_id}}`.
+   - `GET /api/v1/api-keys/me` : valide la clé B2B sans cookie.
+   - Tester éventuellement `POST .../rotate` (met à jour `{{api_key}}` et `{{api_key_id}}`) puis `POST .../revoke` sur l'ancienne clé.
+7. **06. Vérifications B2B**
+   - Sélectionner deux images factices locales dans les champs `front` et `back` (onglet **Body > form-data**).
+   - `POST /api/v1/verifications` (`mode=extraction`) puis `POST /api/v1/verifications` (`mode=verification` avec `declared_data` fictif) : vérifie `201 Created`, `status="pending"` et capture `{{verification_id}}`.
+   - Attendre **2 à 3 secondes** que `celery_worker` traite la tâche (moteur simulé par défaut en dev), puis exécuter `GET /api/v1/verifications/{{verification_id}}` : vérifie `status="completed"`, `comparison_result` (`match` avec le scénario `perfect`), `field_verdicts` et l'absence totale de valeur extraite ou déclarée.
+   - Exécuter `GET /api/v1/verifications` (liste paginée) et les requêtes du sous-dossier **Cas d'erreur** (un seul fichier, champ `selfie`, mode inconnu, `declared_data` incomplet, `declared_data` en `mode=extraction`).
+8. **02. Auth — Déconnexion**
+   - `POST /api/v1/auth/logout` (`204 No Content`).
+
+---
+
+## Images de test factices (ne jamais commiter de pièce d'identité)
+
+Aucune image d'identité réelle ni aucun fichier binaire d'image n'est versionné dans Git. Pour tester les endpoints `POST /api/v1/verifications`, générez localement deux petits JPEG synthétiques hors dépôt (par exemple dans votre dossier temporaire) :
+
+### Avec Python + Pillow (ou via le conteneur `web`)
+
+```powershell
+# PowerShell (en local si Pillow est installé, ou dans un dossier temporaire)
+python -c "from PIL import Image; Image.new('RGB', (640, 400), (40, 80, 140)).save('demo_front.jpg', 'JPEG'); Image.new('RGB', (640, 400), (140, 80, 40)).save('demo_back.jpg', 'JPEG')"
+```
+
+Ou via le conteneur Docker déjà installé :
+
+```powershell
+docker compose exec -T web python -c "from PIL import Image; Image.new('RGB', (640, 400), (40, 80, 140)).save('/tmp/demo_front.jpg', 'JPEG'); Image.new('RGB', (640, 400), (140, 80, 40)).save('/tmp/demo_back.jpg', 'JPEG')"
+docker compose cp web:/tmp/demo_front.jpg "$env:TEMP\sikaid_demo_front.jpg"
+docker compose cp web:/tmp/demo_back.jpg "$env:TEMP\sikaid_demo_back.jpg"
+```
+
+Dans Postman, pour chaque requête `POST /api/v1/verifications` (onglet **Body > form-data**), attachez `sikaid_demo_front.jpg` au champ fichier `front` et `sikaid_demo_back.jpg` au champ fichier `back`.
+
+> **Rappel sécurité** : ne placez jamais de vraie CNI, photo d'identité ou donnée personnelle réelle dans Postman ni dans le dépôt Git. Les valeurs de `declared_data` présentes dans la collection (`EXÉMPLETEST`, `Prénom Démo-Un`, `1990-01-01`, `0000-111-2222`, `Ville-Démo`) sont 100 % fictives et alignées sur le scénario simulé `perfect`.
+
+---
+
+## Procédure de mise à jour de la collection
+
+À chaque nouvelle phase qui ajoute ou modifie des endpoints :
+
+1. Démarrer l'API locale afin que le schéma OpenAPI soit accessible sur `http://127.0.0.1:8000/api/schema/`.
+2. Dans Postman : **Import > Link** → saisir `http://127.0.0.1:8000/api/schema/` pour générer une collection temporaire contenant toutes les nouvelles routes et leurs schémas à jour.
+3. Comparer les nouvelles routes/modifications avec `docs/postman/sikaid.postman_collection.json`, reporter les requêtes ajoutées ou modifiées dans le bon dossier du parcours et ajouter les scénarios manquants (cas nominaux, cas d'erreur, scripts `pm.test`, en-têtes `X-CSRFToken` ou `Authorization: Api-Key` avec `disableCookies: true`).
+4. Vérifier que :
+   - toutes les routes sont **sans slash final** ;
+   - aucune donnée réelle, clé API, cookie ou mot de passe n'a été exporté dans `sikaid.postman_collection.json` ou `sikaid.local.postman_environment.json` ;
+   - les deux fichiers JSON sont valides (`python -m json.tool`).
+5. Mettre à jour ce `README.md` si l'ordre d'exécution ou les variables d'environnement changent.
