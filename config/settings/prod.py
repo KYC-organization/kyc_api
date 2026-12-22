@@ -7,12 +7,15 @@ from config.settings.base import (
     API_KEY_PEPPERS,
     MFA_ENCRYPTION_KEY,
     SECRET_KEY,
+    VERIFICATION_DATA_ACTIVE_KEY_VERSION,
+    VERIFICATION_DATA_ENCRYPTION_KEYS,
     VERIFICATION_SIMULATED_SCENARIO,
     env,
 )
 from config.settings.validators import (
     validate_production_crypto_settings,
     validate_production_settings,
+    validate_production_verification_crypto_settings,
     validate_production_verification_settings,
 )
 
@@ -23,6 +26,11 @@ validate_production_crypto_settings(
     MFA_ENCRYPTION_KEY,
     API_KEY_PEPPERS,
     API_KEY_ACTIVE_PEPPER_VERSION,
+)
+validate_production_verification_crypto_settings(
+    VERIFICATION_DATA_ENCRYPTION_KEYS,
+    VERIFICATION_DATA_ACTIVE_KEY_VERSION,
+    mfa_encryption_key=MFA_ENCRYPTION_KEY,
 )
 validate_production_verification_settings(VERIFICATION_SIMULATED_SCENARIO)
 

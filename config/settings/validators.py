@@ -20,49 +20,72 @@ def _is_weak_secret(value: str) -> bool:
     )
 
 
-def _validate_fernet_key(mfa_encryption_key: str) -> None:
-    """Valide que MFA_ENCRYPTION_KEY est une vraie clé Fernet non factice."""
-    if not mfa_encryption_key or mfa_encryption_key.startswith(INSECURE_SECRET_PREFIXES):
-        raise ImproperlyConfigured("MFA_ENCRYPTION_KEY must be set to a valid Fernet key.")
+def _validate_fernet_key(
+    fernet_key: str,
+    *,
+    setting_name: str = "MFA_ENCRYPTION_KEY",
+) -> None:
+    """Valide qu'une variable contient une vraie clé Fernet 32 octets non factice."""
+    if not fernet_key or fernet_key.startswith(INSECURE_SECRET_PREFIXES):
+        raise ImproperlyConfigured(f"{setting_name} must be set to a valid Fernet key.")
 
     try:
-        key_bytes = mfa_encryption_key.encode("utf-8")
+        key_bytes = fernet_key.encode("utf-8")
         Fernet(key_bytes)
         decoded = base64.urlsafe_b64decode(key_bytes)
     except (ValueError, TypeError) as exc:
         raise ImproperlyConfigured(
-            "MFA_ENCRYPTION_KEY must be a valid 32-byte urlsafe base64 Fernet key."
+            f"{setting_name} must be a valid 32-byte urlsafe base64 Fernet key."
         ) from exc
 
     if decoded.startswith(INSECURE_BYTES_PREFIXES):
         raise ImproperlyConfigured(
-            "MFA_ENCRYPTION_KEY must not use a dev/test placeholder key in production."
+            f"{setting_name} must not use a dev/test placeholder key in production."
         )
 
 
-def parse_api_key_peppers(raw_peppers: Any) -> dict[int, str]:
-    """Analyse le mapping JSON API_KEY_PEPPERS en dictionnaire indexé par entier."""
-    if not isinstance(raw_peppers, dict):
-        raise ImproperlyConfigured("API_KEY_PEPPERS must be a JSON object mapping version -> key.")
+def _parse_versioned_string_mapping(
+    raw_mapping: Any,
+    *,
+    setting_name: str,
+) -> dict[int, str]:
+    """Analyse un mapping JSON {version_entier: secret_non_vide} de façon stricte."""
+    if not isinstance(raw_mapping, dict):
+        raise ImproperlyConfigured(
+            f"{setting_name} must be a JSON object mapping version -> key."
+        )
 
-    peppers: dict[int, str] = {}
-    for raw_version, pepper_value in raw_peppers.items():
+    parsed: dict[int, str] = {}
+    for raw_version, value in raw_mapping.items():
         try:
             version = int(raw_version)
         except (TypeError, ValueError) as exc:
             raise ImproperlyConfigured(
-                f"API_KEY_PEPPERS key {raw_version!r} must be a positive integer."
+                f"{setting_name} key {raw_version!r} must be a positive integer."
             ) from exc
 
         if version < 1:
-            raise ImproperlyConfigured("API_KEY_PEPPERS version keys must be >= 1.")
-        if not isinstance(pepper_value, str) or not pepper_value.strip():
+            raise ImproperlyConfigured(f"{setting_name} version keys must be >= 1.")
+        if not isinstance(value, str) or not value.strip():
             raise ImproperlyConfigured(
-                f"API_KEY_PEPPERS[{version}] must be a non-empty string."
+                f"{setting_name}[{version}] must be a non-empty string."
             )
-        peppers[version] = pepper_value
+        parsed[version] = value
 
-    return peppers
+    return parsed
+
+
+def parse_api_key_peppers(raw_peppers: Any) -> dict[int, str]:
+    """Analyse le mapping JSON API_KEY_PEPPERS en dictionnaire indexé par entier."""
+    return _parse_versioned_string_mapping(raw_peppers, setting_name="API_KEY_PEPPERS")
+
+
+def parse_verification_data_encryption_keys(raw_keys: Any) -> dict[int, str]:
+    """Analyse le mapping JSON VERIFICATION_DATA_ENCRYPTION_KEYS en dictionnaire versionné."""
+    return _parse_versioned_string_mapping(
+        raw_keys,
+        setting_name="VERIFICATION_DATA_ENCRYPTION_KEYS",
+    )
 
 
 def validate_production_settings(secret_key: str, allowed_hosts: list[str]) -> None:
@@ -84,7 +107,7 @@ def validate_production_crypto_settings(
     active_pepper_version: int,
 ) -> None:
     """Échoue rapidement si le chiffrement MFA ou les peppers de clés API sont faibles."""
-    _validate_fernet_key(mfa_encryption_key)
+    _validate_fernet_key(mfa_encryption_key, setting_name="MFA_ENCRYPTION_KEY")
 
     if not api_key_peppers:
         raise ImproperlyConfigured("API_KEY_PEPPERS must define at least one pepper in production.")
@@ -98,6 +121,34 @@ def validate_production_crypto_settings(
         if _is_weak_secret(pepper):
             raise ImproperlyConfigured(
                 f"API_KEY_PEPPERS[{version}] must be a strong secret (>= 32 chars) in production."
+            )
+
+
+def validate_production_verification_crypto_settings(
+    encryption_keys: dict[int, str],
+    active_key_version: int,
+    *,
+    mfa_encryption_key: str = "",
+) -> None:
+    """Valide les clés Fernet versionnées dédiées à declared_data en production."""
+    if not encryption_keys:
+        raise ImproperlyConfigured(
+            "VERIFICATION_DATA_ENCRYPTION_KEYS must define at least one key in production."
+        )
+    if active_key_version not in encryption_keys:
+        raise ImproperlyConfigured(
+            "VERIFICATION_DATA_ACTIVE_KEY_VERSION must reference a configured key in "
+            "VERIFICATION_DATA_ENCRYPTION_KEYS."
+        )
+    for version, key_value in encryption_keys.items():
+        _validate_fernet_key(
+            key_value,
+            setting_name=f"VERIFICATION_DATA_ENCRYPTION_KEYS[{version}]",
+        )
+        if mfa_encryption_key and key_value == mfa_encryption_key:
+            raise ImproperlyConfigured(
+                f"VERIFICATION_DATA_ENCRYPTION_KEYS[{version}] must be distinct from "
+                "MFA_ENCRYPTION_KEY."
             )
 
 

@@ -9,6 +9,7 @@ from config.settings.base import (
     MFA_ENCRYPTION_KEY,
     SECRET_KEY,
     SPECTACULAR_SETTINGS,
+    VERIFICATION_DATA_ENCRYPTION_KEYS,
     env,
 )
 
@@ -26,6 +27,13 @@ if not API_KEY_PEPPERS:
     API_KEY_PEPPERS = {1: "test-only-api-key-pepper-v1-do-not-use-in-production"}
 
 API_KEY_ACTIVE_PEPPER_VERSION = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
+
+if not VERIFICATION_DATA_ENCRYPTION_KEYS:
+    VERIFICATION_DATA_ENCRYPTION_KEYS = {
+        1: base64.urlsafe_b64encode(b"test-only-verif-data-key-32byte!").decode("ascii")
+    }
+
+VERIFICATION_DATA_ACTIVE_KEY_VERSION = env.int("VERIFICATION_DATA_ACTIVE_KEY_VERSION", default=1)
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 

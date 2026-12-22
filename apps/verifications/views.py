@@ -57,6 +57,7 @@ _ALLOWED_CREATE_FIELDS: frozenset[str] = frozenset(
         "document_type",
         "country",
         "external_reference",
+        "declared_data",
         "front",
         "back",
     }
@@ -130,6 +131,13 @@ def _extract_create_payload(request: Request) -> dict[str, Any]:
                 code="INVALID_DOCUMENT_FIELD",
             )
 
+    # Rejette toute tentative de soumettre declared_data en fichier au lieu de texte JSON.
+    if "declared_data" in request.FILES:
+        raise VerificationValidationError(
+            "Le champ declared_data doit être transmis sous forme de texte JSON.",
+            code="INVALID_DECLARED_DATA",
+        )
+
     front_files = request.FILES.getlist("front")
     back_files = request.FILES.getlist("back")
     if len(front_files) > 1 or len(back_files) > 1:
@@ -146,6 +154,12 @@ def _extract_create_payload(request: Request) -> dict[str, Any]:
         exc.failed_side = missing_side  # type: ignore[attr-defined]
         raise exc
 
+    declared_data_raw = (
+        _extract_scalar_field(request, "declared_data")
+        if "declared_data" in request.POST
+        else None
+    )
+
     return {
         "mode": _extract_scalar_field(request, "mode"),
         "document_type": _extract_scalar_field(
@@ -155,6 +169,7 @@ def _extract_create_payload(request: Request) -> dict[str, Any]:
         ),
         "country": _extract_scalar_field(request, "country", default="TG"),
         "external_reference": _extract_scalar_field(request, "external_reference", default=""),
+        "declared_data_raw": declared_data_raw,
         "front_file": front_files[0],
         "back_file": back_files[0],
     }
@@ -269,8 +284,13 @@ class VerificationListCreateView(_BaseVerificationAPIView):
             "`(company, environment)` de la clé API authentifiée, stocke obligatoirement "
             "les deux faces (`front` et `back`) dans le stockage privé après validation complète, "
             "puis met en file le traitement asynchrone Celery après validation de la transaction. "
-            "Seul `mode=extraction` est accepté (`mode=verification` renvoie "
-            "`400 MODE_NOT_AVAILABLE` jusqu'à la Phase 5). Aucun champ biométrique (`selfie`, "
+            "En `mode=verification`, le champ `declared_data` (JSON) est obligatoire dès le POST "
+            "avec les 4 champs requis (`last_name`, `first_names`, `date_of_birth`, "
+            "`document_number`), chiffré au repos par clé Fernet versionnée et effacé dès l'état "
+            "final. `document_number` est comparé strictement au numéro imprimé au recto "
+            "(`front_document_number`), tandis que `mrz_document_number` sert uniquement aux "
+            "contrôles internes de cohérence MRZ. En `mode=extraction`, `declared_data` est "
+            "refusé (`400 DECLARED_DATA_NOT_ALLOWED`). Aucun champ biométrique (`selfie`, "
             "`face`, `photo`) n'est accepté."
         ),
         request={"multipart/form-data": VerificationCreateRequestSerializer},
@@ -312,6 +332,7 @@ class VerificationListCreateView(_BaseVerificationAPIView):
             document_type=payload["document_type"],
             country=payload["country"],
             external_reference=payload["external_reference"],
+            declared_data_raw=payload["declared_data_raw"],
             request_meta=request_meta,
         )
         serializer = VerificationDetailSerializer(verification)
@@ -382,9 +403,12 @@ class VerificationDetailView(_BaseVerificationAPIView):
         operation_id="v1_verifications_retrieve",
         summary="Consulter le détail d'une vérification",
         description=(
-            "Retourne les métadonnées sûres d'une vérification appartenant au périmètre "
-            "`(company, environment)` de la clé API. Tout identifiant inexistant ou hors "
-            "périmètre retourne un 404 uniforme."
+            "Retourne les métadonnées sûres et les verdicts non sensibles (`comparison_result`, "
+            "`field_verdicts`, `is_simulated`) d'une vérification appartenant au périmètre "
+            "`(company, environment)` de la clé API. Aucune valeur extraite ni donnée déclarée "
+            "n'est exposée. Un verdict `match` indique une concordance textuelle uniquement, "
+            "jamais l'authenticité du document ni l'identité du porteur. Tout identifiant "
+            "inexistant ou hors périmètre retourne un 404 uniforme."
         ),
         responses={
             200: VerificationDetailSerializer,

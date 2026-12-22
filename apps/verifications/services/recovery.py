@@ -66,13 +66,24 @@ def _fail_verification_at_cap(
     current_time: datetime,
     reason: str,
 ) -> None:
-    """Bascule une vérification au plafond de tentatives en failed conforme à ck_verif_state."""
+    """Bascule une vérification au plafond en failed et efface declared_data_encrypted."""
     verification.status = VerificationStatus.FAILED
     verification.failed_at = current_time
     verification.completed_at = None
     verification.error_code = ERROR_MAX_ATTEMPTS_EXCEEDED
+    # Effacement atomique dès l'état final (ck_verif_decl_erased_terminal).
+    verification.declared_data_encrypted = ""
+    verification.declared_data_key_version = None
     verification.save(
-        update_fields=["status", "failed_at", "completed_at", "error_code", "updated_at"]
+        update_fields=[
+            "status",
+            "failed_at",
+            "completed_at",
+            "error_code",
+            "declared_data_encrypted",
+            "declared_data_key_version",
+            "updated_at",
+        ]
     )
     _record_recovery_audit(
         verification=verification,

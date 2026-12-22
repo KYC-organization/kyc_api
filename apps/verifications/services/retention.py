@@ -133,9 +133,20 @@ def _purge_single_verification_documents(
             .delete()
         )
 
-        # La ligne Verification est conservée ; seul documents_purged_at est horodaté.
+        # Filet de sécurité : efface aussi declared_data_encrypted si le dossier a expiré
+        # sans atteindre d'état final, tout en conservant Verification et les verdicts.
+        had_declared_data = bool(verification.declared_data_encrypted)
         verification.documents_purged_at = current_time
-        verification.save(update_fields=["documents_purged_at", "updated_at"])
+        verification.declared_data_encrypted = ""
+        verification.declared_data_key_version = None
+        verification.save(
+            update_fields=[
+                "documents_purged_at",
+                "declared_data_encrypted",
+                "declared_data_key_version",
+                "updated_at",
+            ]
+        )
 
         record_audit_event(
             action=AuditAction.VERIFICATION_DOCUMENTS_PURGED,
@@ -148,6 +159,7 @@ def _purge_single_verification_documents(
                 "environment": verification.environment,
                 "deleted_documents_count": deleted_rows,
                 "deleted_files_count": deleted_files,
+                "declared_data_purged": had_declared_data,
             },
         )
 

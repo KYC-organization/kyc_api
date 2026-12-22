@@ -251,6 +251,9 @@ def test_single_max_attempts_cap_applies_across_celery_retries_and_beat_recoveri
             back_image: bytes | None = None,
             document_type: str = "national_id",
             country: str = "TG",
+            *,
+            front_content_type: str | None = None,
+            back_content_type: str | None = None,
         ) -> EngineProcessingResult:
             raise TransientProcessingError("panne temporaire")
 

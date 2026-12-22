@@ -85,11 +85,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Generate ephemeral Fernet key for MFA tests
+      - name: Generate ephemeral Fernet keys for MFA and declared_data tests
         run: |
-          FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
-          echo "::add-mask::$FERNET_KEY"
-          echo "MFA_ENCRYPTION_KEY=$FERNET_KEY" >> "$GITHUB_ENV"
+          MFA_FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          VERIF_FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          echo "::add-mask::$MFA_FERNET_KEY"
+          echo "::add-mask::$VERIF_FERNET_KEY"
+          echo "MFA_ENCRYPTION_KEY=$MFA_FERNET_KEY" >> "$GITHUB_ENV"
+          echo "VERIFICATION_DATA_ACTIVE_KEY_VERSION=1" >> "$GITHUB_ENV"
+          echo "VERIFICATION_DATA_ENCRYPTION_KEYS={\"1\":\"$VERIF_FERNET_KEY\"}" >> "$GITHUB_ENV"
 
       - name: Provision PostgreSQL 16 roles (migrator, app, test, and template1)
         run: |

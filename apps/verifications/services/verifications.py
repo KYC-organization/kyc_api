@@ -27,6 +27,8 @@ from apps.verifications.models import (
     VerificationQuerySet,
     VerificationStatus,
 )
+from apps.verifications.services.crypto import encrypt_declared_data
+from apps.verifications.services.declared_data import parse_and_validate_declared_data
 from apps.verifications.services.storage import (
     build_document_storage_key,
     delete_private_document,
@@ -526,6 +528,9 @@ def _persist_submitted_verification(
     document_type: str,
     country: str,
     external_reference: str,
+    declared_data_encrypted: str,
+    declared_data_key_version: int | None,
+    declared_fields_count: int,
     current_time: datetime,
     expires_at: datetime,
     documents_to_create: list[tuple[uuid.UUID, str, str, ValidatedDocument]],
@@ -544,6 +549,8 @@ def _persist_submitted_verification(
             country=country,
             external_reference=external_reference,
             status=VerificationStatus.PENDING,
+            declared_data_encrypted=declared_data_encrypted,
+            declared_data_key_version=declared_data_key_version,
             created_at=current_time,
             expires_at=expires_at,
         )
@@ -560,6 +567,8 @@ def _persist_submitted_verification(
                 "mode": mode,
                 "document_type": document_type,
                 "country": country,
+                "has_declared_data": bool(declared_data_encrypted),
+                "declared_fields_count": declared_fields_count,
             },
             **audit_meta,
         )
@@ -639,23 +648,19 @@ def submit_verification_with_documents(
     document_type: str = VerificationDocumentType.NATIONAL_ID,
     country: str = "TG",
     external_reference: str = "",
+    declared_data_raw: str | None = None,
     request_meta: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> Verification:
-    """Valide recto/verso avant stockage, écrit atomiquement et crée la vérification en pending.
+    """Valide métadonnées, declared_data et recto/verso avant stockage privé et enfilement.
 
-    Seul le mode extraction est accepté en Phase 3B (mode=verification -> 400 MODE_NOT_AVAILABLE).
-    En cas d'échec après écriture de front, tout fichier écrit est supprimé et aucune ligne
-    n'est créée en base.
+    En mode `verification`, `declared_data` est validé avec ses 4 champs obligatoires puis
+    chiffré au repos avec la clé Fernet versionnée active. En mode `extraction`,
+    `declared_data` est refusé (`DECLARED_DATA_NOT_ALLOWED`). En cas d'échec après écriture
+    disque, tout fichier écrit est supprimé et aucune ligne n'est créée en base.
     """
     valid_env = _validate_environment(environment)
     try:
-        # Le mode verification dépend de declared_data (Phase 5).
-        if mode == VerificationMode.VERIFICATION:
-            raise VerificationValidationError(
-                "Le mode verification n'est pas encore disponible.",
-                code="MODE_NOT_AVAILABLE",
-            )
         valid_env, valid_mode, valid_doc_type, valid_country, cleaned_ref = (
             _validate_verification_parameters(
                 environment=valid_env,
@@ -664,6 +669,10 @@ def submit_verification_with_documents(
                 country=country,
                 external_reference=external_reference,
             )
+        )
+        normalized_declared = parse_and_validate_declared_data(
+            declared_data_raw,
+            mode=valid_mode,
         )
         validated_front, validated_back, _ = _validate_pair_before_storage(
             front_file=front_file,
@@ -679,6 +688,16 @@ def submit_verification_with_documents(
             request_meta=request_meta,
         )
         raise
+
+    declared_data_encrypted = ""
+    declared_data_key_version: int | None = None
+    declared_fields_count = 0
+    if normalized_declared is not None:
+        declared_fields_count = len(normalized_declared)
+        declared_data_encrypted, declared_data_key_version = encrypt_declared_data(
+            normalized_declared
+        )
+        del normalized_declared
 
     current_time = now or timezone.now()
     expires_at = _compute_retention_expiry(current_time)
@@ -706,6 +725,9 @@ def submit_verification_with_documents(
             document_type=valid_doc_type,
             country=valid_country,
             external_reference=cleaned_ref,
+            declared_data_encrypted=declared_data_encrypted,
+            declared_data_key_version=declared_data_key_version,
+            declared_fields_count=declared_fields_count,
             current_time=current_time,
             expires_at=expires_at,
             documents_to_create=prepared_docs,

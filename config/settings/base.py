@@ -7,7 +7,10 @@ import environ
 from corsheaders.defaults import default_headers
 from kombu import Queue
 
-from config.settings.validators import parse_api_key_peppers
+from config.settings.validators import (
+    parse_api_key_peppers,
+    parse_verification_data_encryption_keys,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -138,10 +141,22 @@ CORS_ALLOW_HEADERS: list[str] = list(
     dict.fromkeys([*default_headers, "x-csrftoken", "content-type", "authorization"])
 )
 
-# Paramètres cryptographiques : chiffrement TOTP MFA et hachage HMAC-SHA256 des clés API.
+# Paramètres cryptographiques : chiffrement TOTP MFA, peppers API Keys et chiffrement declared_data.
 MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
 API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
 API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
+# Clés Fernet versionnées dédiées au chiffrement au repos de declared_data (rotation sans coupure).
+VERIFICATION_DATA_ENCRYPTION_KEYS: dict[int, str] = parse_verification_data_encryption_keys(
+    env.json("VERIFICATION_DATA_ENCRYPTION_KEYS", default={})
+)
+VERIFICATION_DATA_ACTIVE_KEY_VERSION: int = env.int(
+    "VERIFICATION_DATA_ACTIVE_KEY_VERSION",
+    default=1,
+)
+VERIFICATION_MAX_DECLARED_DATA_BYTES: int = env.int(
+    "VERIFICATION_MAX_DECLARED_DATA_BYTES",
+    default=4096,
+)
 
 # E-mails : SMTP par défaut ; console en dev et locmem en test.
 EMAIL_BACKEND: str = env(
