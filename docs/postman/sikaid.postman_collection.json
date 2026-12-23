@@ -6066,6 +6066,1021 @@
           ]
         }
       ]
+    },
+    {
+      "name": "11. Facturation",
+      "description": "Phase 9 — Facturation B2B SikaID (aucun paiement en ligne automatisé).\n- Surface Interne : session staff `internal_super_admin` + MFA + `X-CSRFToken`.\n- Surface Client : lecture seule, Owner/Admin + MFA uniquement (Analyst et Viewer refusés en 403, brouillons strictement masqués).",
+      "item": [
+        {
+          "name": "Interne",
+          "description": "Gestion tarifaire, brouillons, émission, annulation et règlements manuels.",
+          "item": [
+            {
+              "name": "Lister les plans tarifaires",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/plans",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "plans"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Créer un plan tarifaire",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/plans",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "plans"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"demo-starter-xof\",\n  \"name\": \"Demo Starter XOF\",\n  \"description\": \"Plan factice de test local\",\n  \"currency\": \"XOF\",\n  \"tax_rate_percent\": \"18.00\",\n  \"bill_failed_requests\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "const data = pm.response.json();",
+                      "if (data.id) { pm.environment.set('billing_plan_id', data.id); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les tarifs d'un plan",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/plans/{{billing_plan_id}}/rates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "plans",
+                    "{{billing_plan_id}}",
+                    "rates"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ajouter un tarif historisé",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/plans/{{billing_plan_id}}/rates",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "plans",
+                    "{{billing_plan_id}}",
+                    "rates"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operation_type\": \"document_verification\",\n  \"document_type\": \"national_id\",\n  \"unit_price\": \"100.00\",\n  \"tier_min\": 1,\n  \"tier_max\": null,\n  \"effective_from\": \"{{billing_from}}\",\n  \"effective_to\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les plans assignés à une entreprise",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/companies/{{company_id}}/assignments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "companies",
+                    "{{company_id}}",
+                    "assignments"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Assigner un plan à une entreprise",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/companies/{{company_id}}/assignments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "companies",
+                    "{{company_id}}",
+                    "assignments"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"plan_id\": \"{{billing_plan_id}}\",\n  \"effective_from\": \"{{billing_from}}\",\n  \"effective_to\": null,\n  \"notes\": \"Assignation de test local\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les factures (brouillons inclus)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices?company_id={{company_id}}&page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices"
+                  ],
+                  "query": [
+                    {
+                      "key": "company_id",
+                      "value": "{{company_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Créer un brouillon de facture",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/draft",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "draft"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"company_id\": \"{{company_id}}\",\n  \"period_start\": \"{{billing_from}}\",\n  \"period_end\": \"{{billing_to}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "const data = pm.response.json();",
+                      "if (data.id) { pm.environment.set('billing_invoice_id', data.id); }"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consulter le détail d'une facture (interne)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/{{billing_invoice_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Émettre une facture (attribue SIK-YYYY-NNNNNN)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/{{billing_invoice_id}}/issue",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}",
+                    "issue"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"due_days\": 30\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "const data = pm.response.json();",
+                      "pm.test('Numéro SIK attribué', () => pm.expect(data.invoice_number).to.match(/^SIK-\\d{4}-\\d{6}$/));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Enregistrer un règlement manuel",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/{{billing_invoice_id}}/payments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}",
+                    "payments"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": \"100.00\",\n  \"currency\": \"XOF\",\n  \"method\": \"bank_transfer\",\n  \"reference\": \"DEMO-VIR-001\",\n  \"notes\": \"Règlement manuel de test local\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Annuler une facture (sans suppression)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/{{billing_invoice_id}}/void",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}",
+                    "void"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Annulation de test local\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Client",
+          "description": "Lecture seule Owner/Admin + MFA (brouillons strictement masqués).",
+          "item": [
+            {
+              "name": "Consulter le plan actif client",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/plan",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "plan"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consulter le relevé UTC client",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/statement?from={{billing_from}}&to={{billing_to}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "statement"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "{{billing_from}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{billing_to}}"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les factures client (hors brouillons)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/invoices?page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "invoices"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "const items = pm.response.json().results || [];",
+                      "pm.test('Aucun draft exposé', () => pm.expect(items.every(i => i.status !== 'draft')).to.be.true);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consulter le détail d'une facture client",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/invoices/{{billing_invoice_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Scénarios 400 (trop-perçu), 403 (RBAC/CSRF) et 405 (mutation client).",
+          "item": [
+            {
+              "name": "400 — Trop-perçu (INVOICE_OVERPAYMENT)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/invoices/{{billing_invoice_id}}/payments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "invoices",
+                    "{{billing_invoice_id}}",
+                    "payments"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": \"999999999.00\",\n  \"currency\": \"XOF\",\n  \"method\": \"bank_transfer\",\n  \"reference\": \"DEMO-OVERPAY-ERR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400 INVOICE_OVERPAYMENT', () => {",
+                      "    pm.response.to.have.status(400);",
+                      "    pm.expect(pm.response.json().code).to.eql('INVOICE_OVERPAYMENT');",
+                      "});",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "403 — Mutation interne sans jeton CSRF",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/billing/plans",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "billing",
+                    "plans"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"no-csrf-demo\",\n  \"name\": \"No CSRF Demo\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "405 — Mutation interdite sur surface client (/plan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/plan",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "plan"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 405', () => pm.response.to.have.status(405));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "405 — Suppression interdite sur /invoices",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/billing/invoices",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "billing",
+                    "invoices"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 405', () => pm.response.to.have.status(405));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -90,7 +90,13 @@ eports.export, Owner/Admin uniquement, max 5 000 lignes, plafond 366 j UTC, prot
     - **En-têtes vérifiés** : Cache-Control: no-store, Pragma: no-cache, X-Content-Type-Options: nosniff (+ Content-Disposition: attachment sur les exports).
     - **Cas d'erreur** : ?export_format=xml (400 INVALID_EXPORT_FORMAT), ction=internal.role_assigned (400 INVALID_ACTIVITY_ACTION), plage > 366 jours (400 DASHBOARD_RANGE_TOO_LARGE), mutation POST sur /summary (405).
     - **Piège DRF évité** : toujours utiliser ?export_format=csv|json (jamais ?format=).
-11. **02. Auth — Déconnexion**
+11. **11. Facturation (Interne & Client)**
+    - **Variables d'environnement** : `billing_plan_id`, `billing_invoice_id`, `billing_from`, `billing_to` (vides par défaut, renseignées localement ou capturées automatiquement ; aucun secret ni donnée réelle).
+    - **Interne (`internal_super_admin` + MFA + `X-CSRFToken`)** : création et liste des plans (`POST/GET /api/v1/internal/billing/plans`), tarifs historisés (`POST/GET .../rates`), assignations entreprise (`POST/GET .../assignments`), factures brouillons inclus (`GET .../invoices`, `POST .../invoices/draft`, `GET .../invoices/{{billing_invoice_id}}`), émission séquentielle `SIK-YYYY-NNNNNN` (`POST .../issue`), règlement manuel append-only (`POST .../payments`), annulation sans suppression (`POST .../void`).
+    - **Client (lecture seule, Owner/Admin + MFA uniquement ; Analyst et Viewer refusés en `403`, brouillons strictement masqués)** : `GET /api/v1/companies/{{company_id}}/billing/plan`, `GET .../billing/statement?from=&to=`, `GET .../billing/invoices`, `GET .../billing/invoices/{{billing_invoice_id}}`.
+    - **Cas d'erreur** : trop-perçu (`400 INVOICE_OVERPAYMENT`), mutation interne sans `X-CSRFToken` (`403`), mutations client (`405`).
+    - **En-têtes vérifiés** : `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`.
+12. **02. Auth — Déconnexion**
    - `POST /api/v1/auth/logout` (`204 No Content`).
 
 ---
