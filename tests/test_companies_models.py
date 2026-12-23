@@ -84,11 +84,11 @@ def _create_invitation(
 
 def _assert_seeded_rbac_counts() -> None:
     """Vérifie les effectifs canoniques de PlatformPermission et des Role internes protégés."""
-    assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 19
-    assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 7
-    assert PlatformPermission.objects.count() == 26
+    assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 20
+    assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 9
+    assert PlatformPermission.objects.count() == 29
     assert Role.objects.filter(scope=RBACScope.INTERNAL, company__isnull=True).count() == 3
-    assert RolePermission.objects.filter(scope=RBACScope.INTERNAL).count() == 14
+    assert RolePermission.objects.filter(scope=RBACScope.INTERNAL).count() == 16
 
 
 # ---------------------------------------------------------------------------
@@ -637,6 +637,8 @@ def test_seed_rbac_reference_data_is_idempotent_and_matches_catalog() -> None:
             "internal.staff.manage",
             "internal.audit.read",
             "internal.support.read",
+            "internal.billing.read",
+            "internal.billing.manage",
         },
         "internal_compliance_reviewer": {
             "internal.companies.read",

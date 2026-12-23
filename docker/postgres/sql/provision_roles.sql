@@ -114,6 +114,30 @@ BEGIN
             ON TABLE usage_usagerecord FROM sikaid_app;
         GRANT SELECT, INSERT ON TABLE usage_usagerecord TO sikaid_app;
     END IF;
+
+    IF to_regclass('public.billing_invoice') IS NOT NULL THEN
+        REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_invoice FROM PUBLIC;
+        REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_invoice FROM sikaid_app;
+        GRANT SELECT, INSERT, UPDATE ON TABLE billing_invoice TO sikaid_app;
+    END IF;
+
+    IF to_regclass('public.billing_invoiceline') IS NOT NULL THEN
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_invoiceline FROM PUBLIC;
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_invoiceline FROM sikaid_app;
+        GRANT SELECT, INSERT ON TABLE billing_invoiceline TO sikaid_app;
+    END IF;
+
+    IF to_regclass('public.billing_paymentrecord') IS NOT NULL THEN
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_paymentrecord FROM PUBLIC;
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE billing_paymentrecord FROM sikaid_app;
+        GRANT SELECT, INSERT ON TABLE billing_paymentrecord TO sikaid_app;
+    END IF;
 END;
 $$;
 

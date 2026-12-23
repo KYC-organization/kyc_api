@@ -155,6 +155,20 @@ class AuditAction(models.TextChoices):
         "Dashboard report exported",
     )
 
+    BILLING_PLAN_CREATED = "billing.plan_created", "Billing plan created"
+    BILLING_PLAN_RATE_ADDED = "billing.plan_rate_added", "Billing plan rate added"
+    BILLING_COMPANY_PLAN_ASSIGNED = (
+        "billing.company_plan_assigned",
+        "Billing company plan assigned",
+    )
+    BILLING_INVOICE_DRAFT_CREATED = (
+        "billing.invoice_draft_created",
+        "Billing invoice draft created",
+    )
+    BILLING_INVOICE_ISSUED = "billing.invoice_issued", "Billing invoice issued"
+    BILLING_INVOICE_VOIDED = "billing.invoice_voided", "Billing invoice voided"
+    BILLING_PAYMENT_RECORDED = "billing.payment_recorded", "Billing payment recorded"
+
 
 class AuditLog(models.Model):
     """Événement d'audit immuable en ajout seul stockant des UUID bruts sans clés étrangères."""

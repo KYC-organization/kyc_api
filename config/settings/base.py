@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "apps.webhooks",
     "apps.usage",
     "apps.dashboard",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
