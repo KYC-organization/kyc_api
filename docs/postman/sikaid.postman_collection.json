@@ -5208,6 +5208,864 @@
           ]
         }
       ]
+    },
+    {
+      "name": "10. Dashboard client",
+      "description": "API lecture seule du Dashboard client (session + MFA + RBAC strict ; Viewer 403 partout ; Analyst 403 sur les exports ; exports via ?export_format=csv|json).",
+      "item": [
+        {
+          "name": "GET Synthèse Dashboard (summary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Structure summary UTC valide', function () {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.timezone).to.eql('UTC');",
+                  "    pm.expect(b).to.have.property('verifications');",
+                  "    pm.expect(b).to.have.property('usage');",
+                  "    pm.expect(b).to.have.property('resources');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/summary?granularity=day",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "granularity",
+                  "value": "day"
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Vue d'ensemble UTC (vérifications, consommation UsageRecord, ressources actives). Permission : dashboard.read (Viewer 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Historique vérifications (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/verifications?page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "verifications"
+              ],
+              "query": [
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "completed",
+                  "disabled": true
+                },
+                {
+                  "key": "mode",
+                  "value": "verification",
+                  "disabled": true
+                },
+                {
+                  "key": "document_type",
+                  "value": "national_id",
+                  "disabled": true
+                },
+                {
+                  "key": "comparison_result",
+                  "value": "match",
+                  "disabled": true
+                },
+                {
+                  "key": "api_key_id",
+                  "value": "{{api_key_id}}",
+                  "disabled": true
+                },
+                {
+                  "key": "external_reference",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Historique paginé et filtrable des vérifications. Permission : verifications.read (Viewer 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Détail vérification (Dashboard)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/verifications/{{verification_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "verifications",
+                "{{verification_id}}"
+              ]
+            },
+            "description": "Détail non sensible d'un dossier appartenant au tenant (404 hors tenant). Permission : verifications.read (Viewer 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Activité récente entreprise (activity)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/activity?page_size=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "activity"
+              ],
+              "query": [
+                {
+                  "key": "page_size",
+                  "value": "20"
+                },
+                {
+                  "key": "action",
+                  "value": "api_key.created",
+                  "disabled": true
+                },
+                {
+                  "key": "outcome",
+                  "value": "success",
+                  "disabled": true
+                },
+                {
+                  "key": "actor_type",
+                  "value": "user",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Journal AuditLog tenant filtré (liste blanche stricte, sans staff interne ni IP/user_agent). Permission : audit_logs.read (Viewer 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Export vérifications CSV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Téléchargement CSV attachment', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "    pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment;');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/csv",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/exports/verifications?export_format=csv",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "exports",
+                "verifications"
+              ],
+              "query": [
+                {
+                  "key": "export_format",
+                  "value": "csv"
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Export CSV UTF-8 protégé anti-CSV-injection (max 5 000 lignes, 366 j UTC). Permission : reports.export (Owner/Admin uniquement ; Analyst/Viewer 403)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Export vérifications JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/exports/verifications?export_format=json",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "exports",
+                "verifications"
+              ],
+              "query": [
+                {
+                  "key": "export_format",
+                  "value": "json"
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Export JSON structuré UTC des vérifications (max 5 000 lignes). Permission : reports.export."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Export consommation CSV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Téléchargement CSV attachment', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "    pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment;');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/csv",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/exports/usage?export_format=csv",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "exports",
+                "usage"
+              ],
+              "query": [
+                {
+                  "key": "export_format",
+                  "value": "csv"
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                },
+                {
+                  "key": "environment",
+                  "value": "sandbox",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Export CSV UTF-8 des UsageRecord (max 5 000 lignes, 366 j UTC). Permission : reports.export (Owner/Admin uniquement)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Export consommation JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Zéro PII, stockage, réseau ou prix', function () {",
+                  "    const raw = pm.response.text();",
+                  "    ['last_name', 'first_names', 'date_of_birth', 'document_number', 'storage_key', 'sha256', 'ip_address', 'user_agent', 'price', 'amount', 'currency', 'tax'].forEach(k => {",
+                  "        pm.expect(raw).to.not.include('\"' + k + '\"');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/exports/usage?export_format=json",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "companies",
+                "{{company_id}}",
+                "dashboard",
+                "exports",
+                "usage"
+              ],
+              "query": [
+                {
+                  "key": "export_format",
+                  "value": "json"
+                },
+                {
+                  "key": "from",
+                  "value": "{{dashboard_from}}",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "{{dashboard_to}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Export JSON structuré UTC des UsageRecord (max 5 000 lignes). Permission : reports.export."
+          },
+          "response": []
+        },
+        {
+          "name": "Cas d'erreur",
+          "item": [
+            {
+              "name": "GET Export format invalide (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "pm.test('Code erreur INVALID_EXPORT_FORMAT', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('INVALID_EXPORT_FORMAT');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/exports/verifications?export_format=xml",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "dashboard",
+                    "exports",
+                    "verifications"
+                  ],
+                  "query": [
+                    {
+                      "key": "export_format",
+                      "value": "xml"
+                    }
+                  ]
+                },
+                "description": "Vérifie le rejet 400 d'un export_format non supporté."
+              },
+              "response": []
+            },
+            {
+              "name": "GET Activité action interne interdite (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "pm.test('Code erreur INVALID_ACTIVITY_ACTION', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('INVALID_ACTIVITY_ACTION');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/activity?action=internal.role_assigned",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "dashboard",
+                    "activity"
+                  ],
+                  "query": [
+                    {
+                      "key": "action",
+                      "value": "internal.role_assigned"
+                    }
+                  ]
+                },
+                "description": "Vérifie le rejet 400 d'un filtre sur action interne."
+              },
+              "response": []
+            },
+            {
+              "name": "GET Synthèse plage > 366 jours (400)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 400', function () {",
+                      "    pm.response.to.have.status(400);",
+                      "});",
+                      "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "pm.test('Code erreur DASHBOARD_RANGE_TOO_LARGE', function () {",
+                      "    pm.expect(pm.response.json().code).to.eql('DASHBOARD_RANGE_TOO_LARGE');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/summary?granularity=day&from=2025-01-01&to=2026-06-01",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "dashboard",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "granularity",
+                      "value": "day"
+                    },
+                    {
+                      "key": "from",
+                      "value": "2025-01-01"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-06-01"
+                    }
+                  ]
+                },
+                "description": "Vérifie le plafond maximal de 366 jours UTC."
+              },
+              "response": []
+            },
+            {
+              "name": "POST Mutation interdite sur summary (405)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Statut HTTP 405', function () {",
+                      "    pm.response.to.have.status(405);",
+                      "});",
+                      "pm.test('En-têtes de sécurité anti-cache et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/dashboard/summary",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "dashboard",
+                    "summary"
+                  ]
+                },
+                "description": "Vérifie que les routes Dashboard sont strictement en lecture seule.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}"
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
     }
   ]
 }

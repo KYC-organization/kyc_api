@@ -79,7 +79,18 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
    - **Dashboard (session + MFA + RBAC `usage.read`, Owner/Admin/Analyst uniquement ; Viewer refusé en `403`)** : `GET /api/v1/companies/{{company_id}}/usage/summary` (agrégats UTC, ventilations et série `day`/`month` sans PII ni prix) et `GET /api/v1/companies/{{company_id}}/usage/records` (liste paginée des `UsageRecord` immuables).
    - **API B2B (sans cookie, scope `usage:read`, lecture seule)** : `GET /api/v1/usage/summary` et `GET /api/v1/usage/records`, strictement cloisonnés sur le couple `(company_id, environment)` de la clé API.
    - **Cas d'erreur** : filtre invalide (`400 INVALID_USAGE_FILTER`), plage supérieure à `366` jours en `granularity=day` (`400 USAGE_RANGE_TOO_LARGE`), filtre `environment` divergent sur surface B2B (`400`), mutation sur `/api/v1/usage/records` refusée (`405`).
-10. **02. Auth — Déconnexion**
+10. **10. Dashboard client**
+    - **Session + MFA + RBAC strict (Viewer refusé en 403 sur les 6 routes ; Analyst refusé en 403 sur les 2 exports)** :
+      - GET /api/v1/companies/{{company_id}}/dashboard/summary (dashboard.read) : vue d'ensemble UTC (vérifications, consommation UsageRecord, compteurs de ressources actives).
+      - GET /api/v1/companies/{{company_id}}/dashboard/verifications (erifications.read) : historique paginé et filtrable sans PII ni image.
+      - GET /api/v1/companies/{{company_id}}/dashboard/verifications/{{verification_id}} (erifications.read) : détail non sensible (404 hors tenant).
+      - GET /api/v1/companies/{{company_id}}/dashboard/activity (udit_logs.read) : journal AuditLog tenant filtré (liste blanche stricte, sans staff interne ni IP/user_agent).
+      - GET /api/v1/companies/{{company_id}}/dashboard/exports/verifications?export_format=csv|json et GET /api/v1/companies/{{company_id}}/dashboard/exports/usage?export_format=csv|json (
+eports.export, Owner/Admin uniquement, max 5 000 lignes, plafond 366 j UTC, protection anti-CSV-injection, AuditLog systématique).
+    - **En-têtes vérifiés** : Cache-Control: no-store, Pragma: no-cache, X-Content-Type-Options: nosniff (+ Content-Disposition: attachment sur les exports).
+    - **Cas d'erreur** : ?export_format=xml (400 INVALID_EXPORT_FORMAT), ction=internal.role_assigned (400 INVALID_ACTIVITY_ACTION), plage > 366 jours (400 DASHBOARD_RANGE_TOO_LARGE), mutation POST sur /summary (405).
+    - **Piège DRF évité** : toujours utiliser ?export_format=csv|json (jamais ?format=).
+11. **02. Auth — Déconnexion**
    - `POST /api/v1/auth/logout` (`204 No Content`).
 
 ---
