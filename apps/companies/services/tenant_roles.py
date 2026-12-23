@@ -22,6 +22,8 @@ ANALYST_PERMISSION_CODES: frozenset[str] = frozenset(
         "api_keys.read",
         "webhooks.read",
         "usage.read",
+        "dashboard.read",
+        "verifications.read",
         "audit_logs.read",
     }
 )

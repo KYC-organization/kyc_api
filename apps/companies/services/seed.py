@@ -72,6 +72,17 @@ TENANT_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
         "tenant",
     ),
     PermissionSpec("usage.read", "Read company usage records and aggregations", "tenant"),
+    PermissionSpec("dashboard.read", "Read company dashboard summary", "tenant"),
+    PermissionSpec(
+        "verifications.read",
+        "Read company verification history and details",
+        "tenant",
+    ),
+    PermissionSpec(
+        "reports.export",
+        "Export dashboard verification and usage reports",
+        "tenant",
+    ),
     PermissionSpec("audit_logs.read", "Read tenant audit logs", "tenant"),
 )
 

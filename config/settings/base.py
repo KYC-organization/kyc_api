@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.verifications",
     "apps.webhooks",
     "apps.usage",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [
