@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.verifications",
     "apps.webhooks",
     "apps.usage",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [
@@ -287,6 +288,10 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
     "VERSION": API_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    # Évite la collision Status316Enum entre VerificationDetail et DashboardVerificationDetail.
+    "ENUM_NAME_OVERRIDES": {
+        "VerificationLifecycleStatusEnum": "apps.verifications.models.VerificationStatus",
+    },
 }
 
 CELERY_BROKER_URL: str = env("CELERY_BROKER_URL", default="redis://redis:6379/0")

@@ -150,6 +150,11 @@ class AuditAction(models.TextChoices):
         "Webhook delivery failed",
     )
 
+    DASHBOARD_REPORT_EXPORTED = (
+        "dashboard.report_exported",
+        "Dashboard report exported",
+    )
+
 
 class AuditLog(models.Model):
     """Événement d'audit immuable en ajout seul stockant des UUID bruts sans clés étrangères."""
