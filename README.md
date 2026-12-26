@@ -15,6 +15,7 @@ Plateforme B2B de vérification KYC par extraction documentaire et comparaison d
 - `docs/phase-7/usage-records.md` : consommation `UsageRecord` immuable, idempotence atomique, `billing_status` neutre, agrégations UTC `[from, to)` et surfaces Dashboard/B2B.
 - `docs/phase-8/dashboard-api.md` : API lecture seule du Dashboard client (6 routes sans slash final, RBAC strict avec Viewer 403 et Analyst sans export, activité filtrée, exports CSV/JSON bornés anti-injection, OpenAPI et Postman).
 - `docs/phase-9/billing.md` : facturation B2B (plans historisés XOF, `Decimal` `ROUND_HALF_UP`, paliers progressifs, exclusion `sandbox`/simulé, factures figées `SIK-YYYY-NNNNNN`, règlements manuels append-only anti-trop-perçu, APIs client/interne, OpenAPI et Postman).
+- `docs/phase-10/internal-admin.md` : administration interne et support multi-tenant (12 routes `/api/v1/internal/...` sans doublon avec les Phases 2 et 9, matrice RBAC des 3 rôles internes, immutabilité `InternalSupportNote` ORM/PG/`sikaid_app`, replay webhook contrôlé sous verrou, garanties zéro PII/secret, OpenAPI et Postman).
 - `docker/postgres/README.md` : procédure complète de provisionnement des rôles PostgreSQL 16.
 
 ---
