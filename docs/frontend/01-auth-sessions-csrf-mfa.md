@@ -111,6 +111,7 @@ Tous les chemins sont **sans slash final** et retournent `Cache-Control: no-stor
 | Méthode & Route | Protections | Corps JSON | Réponse nominale | Détails |
 |---|---|---|---|---|
 | `POST /api/v1/auth/login` | CSRF + Rate limit (`20/min` IP, `10/min` email) | `{ "email", "password" }` | `200 OK` `{ "next_step": "..." }` | 3 valeurs possibles de `next_step` : `"authenticated"` (pose `sessionid`), `"mfa_verification_required"` (pose `sikaid_preauth` 300 s), `"mfa_enrollment_required"` (pose `sikaid_preauth` 600 s). Échec : `401 INVALID_CREDENTIALS`. |
+| `GET /api/v1/auth/me` | `sessionid` active (`SessionAuthentication` + `IsAuthenticated`) | *(aucun)* | `200 OK` `{ "user": {...}, "memberships": [...] }` | Bootstrap SPA au rechargement (`F5`). Retourne `user` (`id`, `email`, `is_email_verified`, `mfa_enabled`, `mfa_mandatory`, `mfa_verified`) et `memberships[]` actives (hors adhésions retirées/suspendues et entreprises `closed`) avec `permissions[]` tenant triées. **Aucune information staff interne exposée.** En-têtes : `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`. |
 | `POST /api/v1/auth/logout` | CSRF (idempotent) | *(aucun corps)* | `204 No Content` | Consomme tout challenge `sikaid_preauth` actif, vide la session Django, supprime `sessionid` et `sikaid_preauth`. Retourne toujours `204` même si la session ou le cookie pré-auth a déjà expiré. |
 
 ### 5.3 Cycle de vie MFA TOTP

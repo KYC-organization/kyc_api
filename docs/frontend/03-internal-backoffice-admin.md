@@ -35,8 +35,32 @@ Le backend définit **3 rôles internes protégés** et **11 permissions interne
 | **Facturation interne — Lecture plans/tarifs/assignations/factures** | `internal.billing.read` | **Oui (exclusif)** | **Non (`403`)** | **Non (`403`)** |
 | **Facturation interne — Créer plans/tarifs/brouillons, émettre, annuler, paiements** | `internal.billing.manage` | **Oui (exclusif)** | **Non (`403`)** | **Non (`403`)** |
 
-> **Remarque UI sur la détection du rôle interne** :
-> Il n'existe pas d'endpoint dédié `/api/v1/internal/me`. L'interface peut adapter les onglets de navigation à partir de la sonde sur les points d'entrée autorisés (ou d'un rôle interne connu via `/internal/staff` pour le super admin) tout en gérant proprement `403` si un écran est appelé directement par URL.
+### Bootstrap SPA (`F5`) via `GET /api/v1/internal/me`
+Au chargement initial ou après un rechargement navigateur (`F5`), `admin.sikaid.com` appelle **`GET /api/v1/internal/me`** (`SessionAuthentication` + `IsAuthenticated` + `RequireMFAIfMandatory` + membre actif du staff interne ; en-têtes `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`) :
+
+```json
+{
+  "user": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "email": "staff@sikaid.tg"
+  },
+  "role": {
+    "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "code": "internal_compliance_reviewer",
+    "name": "Internal Compliance Reviewer"
+  },
+  "permissions": [
+    "internal.audit.read",
+    "internal.companies.approve_production",
+    "internal.companies.read",
+    "internal.companies.validate_onboarding",
+    "internal.overview.read"
+  ]
+}
+```
+
+- L'UI pilote directement ses onglets de navigation à partir de `permissions[]` (`internal.*`).
+- Tout utilisateur non authentifié, tout compte tenant (même `Owner` avec MFA), tout membre interne `suspended`/`revoked` ou tout membre interne sans MFA vérifiée reçoit **`403`** (`INTERNAL_ACCESS_DENIED` ou `MFA_REQUIRED`).
 
 ---
 

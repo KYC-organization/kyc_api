@@ -109,6 +109,8 @@ def test_openapi_schema_validates_with_zero_warnings_and_errors(
     assert "PreAuthCookieAuth" in security_schemes
 
     expected_paths = {
+        "/api/v1/auth/me",
+        "/api/v1/internal/me",
         "/api/v1/companies/{company_id}/api-keys/{api_key_id}/revoke",
         "/api/v1/companies/{company_id}/invitations/{invitation_id}/revoke",
         "/api/v1/companies/{company_id}/close",

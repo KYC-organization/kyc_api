@@ -92,28 +92,54 @@ def _resolve_internal_permission_requirement(view: Any, method: str) -> str:
     raise RuntimeError(f"{view.__class__.__name__} must declare required_internal_permission.")
 
 
+def _resolve_active_internal_staff_context(
+    request: Request,
+) -> tuple[InternalRoleAssignment, frozenset[str]] | None:
+    """Valide session staff interne actif + MFA et retourne (assignment, permissions)."""
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return None
+
+    assignment = get_active_internal_assignment(user)
+    if assignment is None:
+        raise InternalAccessDeniedError()
+
+    mfa_verified_at = request.session.get("mfa_verified_at")
+    if not _is_strict_int(mfa_verified_at):
+        raise TenantMFARequiredError()
+    if not UserMFA.objects.filter(user=user, status=MFAStatus.ENABLED).exists():
+        raise TenantMFARequiredError()
+
+    actor_permissions = get_internal_role_permission_codes(assignment.role)
+    return assignment, actor_permissions
+
+
+class IsActiveInternalStaff(BasePermission):
+    """Autorise tout membre actif du staff interne avec MFA vérifiée (sans rôle précis)."""
+
+    def has_permission(self, request: Request, view: Any) -> bool:
+        """Valide compte actif, rôle interne + flag cohérent et MFA vérifiée."""
+        context = _resolve_active_internal_staff_context(request)
+        if context is None:
+            return False
+        assignment, actor_permissions = context
+        request.internal_assignment = assignment  # type: ignore[attr-defined]
+        request.internal_permissions = actor_permissions  # type: ignore[attr-defined]
+        return True
+
+
 class HasInternalPermission(BasePermission):
     """Applique les 5 conditions cumulatives d'accès interne (§5.3) sur /api/v1/internal/..."""
 
     def has_permission(self, request: Request, view: Any) -> bool:
         """Valide compte actif, rôle interne + flag cohérent, MFA vérifié et RBAC interne."""
-        user = getattr(request, "user", None)
-        if not user or not user.is_authenticated:
+        context = _resolve_active_internal_staff_context(request)
+        if context is None:
             return False
-
-        assignment = get_active_internal_assignment(user)
-        if assignment is None:
-            raise InternalAccessDeniedError()
-
-        mfa_verified_at = request.session.get("mfa_verified_at")
-        if not _is_strict_int(mfa_verified_at):
-            raise TenantMFARequiredError()
-        if not UserMFA.objects.filter(user=user, status=MFAStatus.ENABLED).exists():
-            raise TenantMFARequiredError()
+        assignment, actor_permissions = context
 
         method = (request.method or "GET").upper()
         required_permission = _resolve_internal_permission_requirement(view, method)
-        actor_permissions = get_internal_role_permission_codes(assignment.role)
         if required_permission not in actor_permissions:
             raise InternalAccessDeniedError()
 

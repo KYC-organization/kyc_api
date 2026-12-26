@@ -1,5 +1,7 @@
 """Endpoints CSRF, connexion (§6), déconnexion (§3.2/§3.4.C) et MFA (§3.4–§3.6)."""
 
+from typing import Any
+
 from django.conf import settings
 from django.contrib.auth import HASH_SESSION_KEY, logout, update_session_auth_hash
 from django.middleware.csrf import get_token
@@ -23,6 +25,7 @@ from apps.users.authentication import (
 )
 from apps.users.exceptions import MFAError
 from apps.users.serializers import (
+    AuthMeResponseSerializer,
     CsrfTokenResponseSerializer,
     GenericDetailResponseSerializer,
     LoginRequestSerializer,
@@ -45,6 +48,7 @@ from apps.users.services.account import (
     verify_email_token,
 )
 from apps.users.services.auth import LoginDecision, evaluate_login_credentials
+from apps.users.services.me import build_auth_me_payload
 from apps.users.services.mfa import (
     confirm_mfa,
     disable_mfa,
@@ -74,6 +78,14 @@ def _apply_no_store_headers(response: Response) -> Response:
     """Applique les en-têtes stricts no-store sur les réponses d'authentification sensibles."""
     response["Cache-Control"] = "no-store"
     response["Pragma"] = "no-cache"
+    return response
+
+
+def _apply_me_security_headers(response: Any) -> Any:
+    """Applique no-store, no-cache et nosniff sur les réponses de session utilisateur."""
+    response["Cache-Control"] = "no-store"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
 
 
@@ -207,6 +219,35 @@ class CsrfTokenView(APIView):
         """Retourne un jeton CSRF neuf ou existant et pose le cookie csrftoken host-only."""
         token = get_token(request)
         return _apply_no_store_headers(Response({"csrfToken": token}, status=status.HTTP_200_OK))
+
+
+class AuthMeView(APIView):
+    """GET /api/v1/auth/me — profil utilisateur sûr, état MFA et entreprises actives."""
+
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def finalize_response(
+        self,
+        request: Request,
+        response: Response,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Response:
+        """Applique no-store, no-cache et nosniff sur toutes les réponses /auth/me."""
+        finalized = super().finalize_response(request, response, *args, **kwargs)
+        return _apply_me_security_headers(finalized)
+
+    @extend_schema(
+        operation_id="v1_auth_me_retrieve",
+        tags=["Auth"],
+        summary="Consulter la session utilisateur et ses appartenances entreprises actives",
+        responses={200: AuthMeResponseSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        """Retourne l'état session/MFA et les appartenances actives sans donnée staff."""
+        payload = build_auth_me_payload(user=request.user, session=request._request.session)
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 @method_decorator(csrf_protect, name="dispatch")

@@ -71,15 +71,49 @@ Ce document spécifie les parcours, règles RBAC et écrans du **Portail Client 
 
 ---
 
-## 3. Sélecteur multi-entreprises (`company_id`)
+## 3. Bootstrap SPA (`F5`) et Sélecteur multi-entreprises (`company_id`)
 
 Toutes les routes opérationnelles du portail sont scopées par `/api/v1/companies/{company_id}/...`.
 
-> **Fait technique exact à connaître côté Frontend (à ne pas supposer)** :
-> Dans la version actuelle du backend, il n'existe **aucun** endpoint `GET /api/v1/auth/me` ni `GET /api/v1/companies` permettant de lister les entreprises d'un utilisateur connecté.
-> - L'identifiant `company_id` est obtenu dans la réponse de `POST /api/v1/onboarding/applications`, dans celle de `POST /api/v1/invitations/accept`, ou saisi/conservé dans le stockage local / route SPA `/companies/:companyId/...`.
-> - Une fois `company_id` connu, l'application charge le contexte entreprise via **`GET /api/v1/companies/{company_id}`** (`id`, `name`, `slug`, `country_code`, `status`, `closed_at`, `created_at`).
-> - Pour connaître le rôle et les permissions effectives d'un membre afin de masquer les onglets/boutons non autorisés, charger `GET /api/v1/companies/{company_id}/members` (permission `members.read`, détenue par les 4 rôles système) et `GET /api/v1/companies/{company_id}/roles` (`roles.read`, détenue par Owner/Admin/Analyst — **pas Viewer**, donc traiter une `403` sur `/roles` comme « rôle Viewer minimal » ou se baser sur `role_code` retourné dans `/members`).
+Au chargement initial ou après un rechargement navigateur (`F5`), le Portail Client appelle **`GET /api/v1/auth/me`** (`SessionAuthentication` + `IsAuthenticated`, en-têtes `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`) :
+
+```json
+{
+  "user": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "email": "user@acme.example",
+    "is_email_verified": true,
+    "mfa_enabled": true,
+    "mfa_mandatory": true,
+    "mfa_verified": true
+  },
+  "memberships": [
+    {
+      "company_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "company_name": "Acme Togo SARL",
+      "company_status": "sandbox",
+      "membership_id": "99999999-8888-7777-6666-555555555555",
+      "role_code": "owner",
+      "role_name": "Owner",
+      "is_system_role": true,
+      "permissions": [
+        "api_keys.manage",
+        "api_keys.read",
+        "audit_logs.read",
+        "billing.read",
+        "company.close",
+        "company.read",
+        "dashboard.read"
+      ]
+    }
+  ]
+}
+```
+
+- **Sélecteur d'entreprise** : `memberships` contient toutes les entreprises non fermées (`status != "closed"`) dans lesquelles l'utilisateur possède une adhésion `active` (les adhésions `removed`/`suspended` et entreprises `closed` sont exclues ; les entreprises `pending_validation` ou `suspended` restent visibles pour afficher l'écran d'attente ou le bandeau lecture seule).
+- **Pilotage RBAC UI** : chaque entrée fournit `role_code` (`null` pour un rôle personnalisé), `role_name`, `is_system_role` et la liste triée `permissions[]` pour masquer ou désactiver immédiatement les onglets/boutons non autorisés.
+- **Cloisonnement strict** : `/api/v1/auth/me` n'expose jamais d'information de rôle interne SikaID (`is_internal_staff` ou permissions `internal.*`).
+- **Détail entreprise** : pour lire `slug`, `country_code` et `closed_at` de l'entreprise sélectionnée, appeler **`GET /api/v1/companies/{company_id}`** (il n'existe pas d'endpoint séparé `GET /api/v1/companies`).
 
 ---
 

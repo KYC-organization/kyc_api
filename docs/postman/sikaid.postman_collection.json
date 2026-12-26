@@ -492,6 +492,61 @@
           "response": []
         },
         {
+          "name": "GET Session utilisateur et entreprises (me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                  "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});",
+                  "pm.test('Profil sûr et appartenances actives sans fuite staff interne', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('user');",
+                  "    pm.expect(data.user).to.include.all.keys('id', 'email', 'is_email_verified', 'mfa_enabled', 'mfa_mandatory', 'mfa_verified');",
+                  "    pm.expect(data.user).to.not.have.property('is_internal_staff');",
+                  "    pm.expect(data).to.have.property('memberships').that.is.an('array');",
+                  "    if (data.memberships.length > 0 && !pm.environment.get('company_id')) {",
+                  "        pm.environment.set('company_id', data.memberships[0].company_id);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Bootstrap SPA du Portail Client après rechargement (F5) : profil sûr, état MFA et entreprises actives avec permissions tenant triées."
+          },
+          "response": []
+        },
+        {
           "name": "POST MFA — Désactiver la MFA volontaire",
           "event": [
             {
@@ -7169,6 +7224,57 @@
           "name": "Vue d'ensemble, dossiers & audit",
           "description": "Agrégats globaux UTC, dossiers entreprises et journal AuditLog global sans IP ni User-Agent.",
           "item": [
+            {
+              "name": "GET Session et permissions staff interne (me)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/me",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "me"
+                  ]
+                },
+                "description": "Bootstrap SPA du Back-Office Interne : identité, rôle interne actif et permissions internal.* triées (403 pour tout compte tenant ou sans MFA)."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});",
+                      "pm.test('Identité, rôle interne actif et permissions triées', function () {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data).to.have.property('user');",
+                      "    pm.expect(data.user).to.include.all.keys('id', 'email');",
+                      "    pm.expect(data).to.have.property('role');",
+                      "    pm.expect(data.role).to.include.all.keys('id', 'code', 'name');",
+                      "    pm.expect(data).to.have.property('permissions').that.is.an('array');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
             {
               "name": "Vue d'ensemble globale SikaID",
               "request": {

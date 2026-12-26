@@ -123,3 +123,37 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
     token = serializers.CharField(write_only=True)
     new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
+class AuthMeUserSerializer(serializers.Serializer):
+    """Profil utilisateur sûr et état MFA exposés par GET /api/v1/auth/me."""
+
+    id = serializers.UUIDField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    is_email_verified = serializers.BooleanField(read_only=True)
+    mfa_enabled = serializers.BooleanField(read_only=True)
+    mfa_mandatory = serializers.BooleanField(read_only=True)
+    mfa_verified = serializers.BooleanField(read_only=True)
+
+
+class AuthMeMembershipSerializer(serializers.Serializer):
+    """Appartenance entreprise active et permissions tenant triées pour le sélecteur UI."""
+
+    company_id = serializers.UUIDField(read_only=True)
+    company_name = serializers.CharField(read_only=True)
+    company_status = serializers.CharField(read_only=True)
+    membership_id = serializers.UUIDField(read_only=True)
+    role_code = serializers.CharField(read_only=True, allow_null=True)
+    role_name = serializers.CharField(read_only=True)
+    is_system_role = serializers.BooleanField(read_only=True)
+    permissions = serializers.ListField(
+        child=serializers.CharField(read_only=True),
+        read_only=True,
+    )
+
+
+class AuthMeResponseSerializer(serializers.Serializer):
+    """Payload de bootstrap SPA retourné par GET /api/v1/auth/me."""
+
+    user = AuthMeUserSerializer(read_only=True)
+    memberships = AuthMeMembershipSerializer(many=True, read_only=True)
