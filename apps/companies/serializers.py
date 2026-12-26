@@ -181,6 +181,7 @@ class CompanyCloseResponseSerializer(serializers.Serializer):
 
     company_id = serializers.UUIDField(read_only=True)
     status = serializers.CharField(read_only=True)
+    closed_at = serializers.DateTimeField(read_only=True, allow_null=True, required=False)
     removed_memberships_count = serializers.IntegerField(read_only=True)
     revoked_invitations_count = serializers.IntegerField(read_only=True)
     revoked_api_keys_count = serializers.IntegerField(read_only=True)

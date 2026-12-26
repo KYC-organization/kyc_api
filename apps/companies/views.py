@@ -286,7 +286,7 @@ class CompanyInvitationRevokeView(_BaseTenantView):
     required_tenant_permission = "members.manage"
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
 
-    @extend_schema(responses={200: InvitationSummarySerializer})
+    @extend_schema(request=None, responses={200: InvitationSummarySerializer})
     def post(
         self,
         request: Request,
@@ -582,7 +582,7 @@ class CompanyCloseView(_BaseTenantView):
     required_tenant_permission = "company.close"
     allowed_company_statuses = CLOSEABLE_COMPANY_STATUSES
 
-    @extend_schema(responses={200: CompanyCloseResponseSerializer})
+    @extend_schema(request=None, responses={200: CompanyCloseResponseSerializer})
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
         """Ferme l'entreprise de façon atomique."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)

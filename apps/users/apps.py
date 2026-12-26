@@ -9,3 +9,7 @@ class UsersConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.users"
     label = "users"
+
+    def ready(self) -> None:
+        """Enregistre l'extension drf-spectacular pour PreAuthCookieAuthentication."""
+        import apps.users.openapi  # noqa: F401

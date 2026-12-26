@@ -50,7 +50,9 @@ REST_FRAMEWORK = {
     ],
 }
 
-# Autorise les développeurs locaux à parcourir OpenAPI/Swagger sans connexion manuelle.
+# Autorise les développeurs locaux et Frontend à parcourir OpenAPI/Swagger sans connexion manuelle.
+OPENAPI_DOCS_ENABLED: bool = env.bool("OPENAPI_DOCS_ENABLED", default=True)
+OPENAPI_REQUIRE_INTERNAL_STAFF: bool = env.bool("OPENAPI_REQUIRE_INTERNAL_STAFF", default=False)
 SPECTACULAR_SETTINGS = {
     **SPECTACULAR_SETTINGS,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],

@@ -286,6 +286,9 @@ REST_FRAMEWORK: dict[str, Any] = {
     },
 }
 
+OPENAPI_DOCS_ENABLED: bool = env.bool("OPENAPI_DOCS_ENABLED", default=False)
+OPENAPI_REQUIRE_INTERNAL_STAFF: bool = env.bool("OPENAPI_REQUIRE_INTERNAL_STAFF", default=True)
+
 SPECTACULAR_SETTINGS: dict[str, Any] = {
     "TITLE": "SikaID API",
     "DESCRIPTION": (
@@ -294,11 +297,13 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
     ),
     "VERSION": API_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
-    # Évite la collision Status316Enum entre VerificationDetail et DashboardVerificationDetail.
+    "SERVE_PERMISSIONS": ["apps.common.permissions.IsActiveInternalStaffForDocs"],
+    # Résout les collisions de noms d'enums partagés pour garantir un schéma 0 warning.
     "ENUM_NAME_OVERRIDES": {
         "VerificationLifecycleStatusEnum": "apps.verifications.models.VerificationStatus",
         "InvoiceLifecycleStatusEnum": "apps.billing.models.InvoiceStatus",
+        "WebhookDeliveryStatusEnum": "apps.webhooks.models.WebhookDeliveryStatus",
+        "WebhookEventTypeEnum": "apps.webhooks.models.WebhookEventType",
     },
 }
 

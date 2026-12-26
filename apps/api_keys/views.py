@@ -236,7 +236,7 @@ class CompanyAPIKeyRevokeView(_BaseTenantAPIKeyView):
     allowed_company_statuses = OPERATIONAL_COMPANY_STATUSES
     allow_suspended_owner_only = True
 
-    @extend_schema(responses={200: APIKeySummarySerializer})
+    @extend_schema(request=None, responses={200: APIKeySummarySerializer})
     def post(self, request: Request, company_id: uuid.UUID, api_key_id: uuid.UUID) -> Response:
         """Révoque la clé API active spécifiée sous un garde post-verrou réel."""
         company = self._get_company(request)
