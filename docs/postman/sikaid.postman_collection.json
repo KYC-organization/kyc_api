@@ -7081,6 +7081,894 @@
           ]
         }
       ]
+    },
+    {
+      "name": "12. Administration interne & Support",
+      "description": "Phase 10 — Administration interne SikaID et support multi-tenant (zéro PII ni secret).\n- Vue d'ensemble, dossiers & audit : `internal_super_admin`, `internal_compliance_reviewer` ou `internal_support` + MFA.\n- Support multi-tenant : `internal_super_admin` ou `internal_support` + MFA (`internal_compliance_reviewer` refusé en 403).",
+      "item": [
+        {
+          "name": "Vue d'ensemble, dossiers & audit",
+          "description": "Agrégats globaux UTC, dossiers entreprises et journal AuditLog global sans IP ni User-Agent.",
+          "item": [
+            {
+              "name": "Vue d'ensemble globale SikaID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/overview?from={{internal_from}}&to={{internal_to}}&granularity=day",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "overview"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "{{internal_from}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{internal_to}}"
+                    },
+                    {
+                      "key": "granularity",
+                      "value": "day"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les dossiers entreprises",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/applications?page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "applications"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.results && body.results.length > 0 && body.results[0].id) {",
+                      "    pm.environment.set('internal_application_id', body.results[0].id);",
+                      "}",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Détail d'un dossier entreprise",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/applications/{{internal_application_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "applications",
+                    "{{internal_application_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consulter le journal d'audit global",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/audit-logs?company_id={{company_id}}&from={{internal_from}}&to={{internal_to}}&page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "audit-logs"
+                  ],
+                  "query": [
+                    {
+                      "key": "company_id",
+                      "value": "{{company_id}}"
+                    },
+                    {
+                      "key": "from",
+                      "value": "{{internal_from}}"
+                    },
+                    {
+                      "key": "to",
+                      "value": "{{internal_to}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.results && body.results.length > 0) {",
+                      "    pm.expect(body.results[0]).to.not.have.property('ip_address');",
+                      "    pm.expect(body.results[0]).to.not.have.property('user_agent');",
+                      "}",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Support multi-tenant",
+          "description": "Fiche entreprise consolidée, notes support append-only, diagnostic vérifications/usage et rejeu webhook contrôlé.",
+          "item": [
+            {
+              "name": "Fiche support consolidée d'une entreprise",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/companies/{{company_id}}/overview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "companies",
+                    "{{company_id}}",
+                    "overview"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body.billing_summary).to.not.have.property('total_amount');",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ajouter une note support interne",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/companies/{{company_id}}/notes",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "companies",
+                    "{{company_id}}",
+                    "notes"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"category\": \"general\",\n  \"target_type\": \"\",\n  \"target_id\": null,\n  \"body\": \"Diagnostic support local : compte vérifié sans anomalie.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "if (body.id) {",
+                      "    pm.environment.set('internal_note_id', body.id);",
+                      "}",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les notes support d'une entreprise",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/companies/{{company_id}}/notes?page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "companies",
+                    "{{company_id}}",
+                    "notes"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les vérifications (support, sans PII)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/verifications?company_id={{company_id}}&page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "verifications"
+                  ],
+                  "query": [
+                    {
+                      "key": "company_id",
+                      "value": "{{company_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.results && body.results.length > 0 && body.results[0].id) {",
+                      "    pm.environment.set('support_verification_id', body.results[0].id);",
+                      "}",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Détail d'une vérification (support, sans PII)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/verifications/{{support_verification_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "verifications",
+                    "{{support_verification_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body).to.not.have.property('declared_data_encrypted');",
+                      "pm.expect(body).to.not.have.property('documents');",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister les livraisons webhook (support)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/webhook-deliveries?company_id={{company_id}}&page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "webhook-deliveries"
+                  ],
+                  "query": [
+                    {
+                      "key": "company_id",
+                      "value": "{{company_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.results && body.results.length > 0 && body.results[0].id) {",
+                      "    pm.environment.set('support_delivery_id', body.results[0].id);",
+                      "}",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Détail d'une livraison webhook (support)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/webhook-deliveries/{{support_delivery_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "webhook-deliveries",
+                    "{{support_delivery_id}}"
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.expect(body).to.not.have.property('payload');",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rejouer une livraison webhook failed",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/webhook-deliveries/{{support_delivery_id}}/replay",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "webhook-deliveries",
+                    "{{support_delivery_id}}",
+                    "replay"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Récepteur partenaire de nouveau disponible (test local).\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lister la consommation UsageRecord (support)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/usage?company_id={{company_id}}&page=1&page_size=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "usage"
+                  ],
+                  "query": [
+                    {
+                      "key": "company_id",
+                      "value": "{{company_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "page_size",
+                      "value": "25"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Validation 400 (plage > 366j), 403 (CSRF manquant), 405 (méthode non autorisée) et 409 (conflit de rejeu).",
+          "item": [
+            {
+              "name": "400 — Plage > 366 jours sur /overview (day)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/overview?from=2025-01-01T00:00:00Z&to=2026-06-01T00:00:00Z&granularity=day",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "overview"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2025-01-01T00:00:00Z"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-06-01T00:00:00Z"
+                    },
+                    {
+                      "key": "granularity",
+                      "value": "day"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "403 — Rejeu webhook sans X-CSRFToken",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/webhook-deliveries/{{support_delivery_id}}/replay",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "webhook-deliveries",
+                    "{{support_delivery_id}}",
+                    "replay"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Test sans jeton CSRF\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "405 — Mutation POST interdite sur /overview",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/overview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "overview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 405', () => pm.response.to.have.status(405));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "409 — Rejeu webhook sur livraison non failed",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/internal/support/webhook-deliveries/{{support_delivery_id}}/replay",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "internal",
+                    "support",
+                    "webhook-deliveries",
+                    "{{support_delivery_id}}",
+                    "replay"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Test conflit sur livraison non failed\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                      "pm.test('En-têtes sécurité no-store et nosniff', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
