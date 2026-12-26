@@ -96,6 +96,15 @@ def parse_webhook_secret_encryption_keys(raw_keys: Any) -> dict[int, str]:
     )
 
 
+def validate_positive_int_setting(value: Any, *, setting_name: str) -> int:
+    """Valide qu'un paramètre entier de configuration est strictement >= 1."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ImproperlyConfigured(
+            f"{setting_name} must be an integer greater than or equal to 1."
+        )
+    return value
+
+
 def validate_production_settings(secret_key: str, allowed_hosts: list[str]) -> None:
     """Échoue rapidement si les réglages sécurité de production manquent ou sont faibles."""
     if _is_weak_secret(secret_key):

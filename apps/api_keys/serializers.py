@@ -63,3 +63,9 @@ class APIKeyMeSerializer(serializers.Serializer):
     scopes = serializers.ListField(child=serializers.CharField())
     expires_at = serializers.DateTimeField()
 
+
+class APIKeyErrorResponseSerializer(serializers.Serializer):
+    """Format d'erreur structuré uniforme {code, detail} des endpoints clés API."""
+
+    code = serializers.CharField()
+    detail = serializers.CharField()

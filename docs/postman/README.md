@@ -63,8 +63,10 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
    - Consulter le profil (`GET /api/v1/companies/{{company_id}}`), les rôles (`GET .../roles` capture un `{{role_id}}`), créer/modifier/supprimer un rôle personnalisé, inviter un membre (`POST .../invitations`), lister l'équipe (`GET .../members`).
 6. **05. Clés API**
    - `POST /api/v1/companies/{{company_id}}/api-keys` avec les scopes `["api_key:whoami", "verifications:create", "verifications:read", "webhooks:read", "usage:read"]` : capture `{{api_key}}` et `{{api_key_id}}`.
+   - **Quota par environnement (`API_KEY_MAX_ACTIVE_PER_ENV=3`)** : maximum `3` clés actives principales en `sandbox` et `3` en `live` (indépendants, hors clés en grâce après rotation ; une révocation ou expiration libère immédiatement un emplacement). La rotation (`POST .../rotate`) reste toujours autorisée à `3/3`, y compris avec période de grâce.
    - `GET /api/v1/api-keys/me` : valide la clé B2B sans cookie.
    - Tester éventuellement `POST .../rotate` (met à jour `{{api_key}}` et `{{api_key_id}}`) puis `POST .../revoke` sur l'ancienne clé.
+   - **Cas d'erreur** : `409 API_KEY_LIMIT_EXCEEDED` lors d'une 4e création dans le même environnement au plafond `3/3`.
 7. **06. Vérifications B2B**
    - Sélectionner deux images factices locales dans les champs `front` et `back` (onglet **Body > form-data**).
    - `POST /api/v1/verifications` (`mode=extraction`) puis `POST /api/v1/verifications` (`mode=verification` avec `declared_data` fictif) : vérifie `201 Created`, `status="pending"` et capture `{{verification_id}}`.

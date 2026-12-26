@@ -1967,6 +1967,85 @@
             "description": "Révoque définitivement {{api_key_id}}. Attention : après révocation, recréez une clé active avant d'exécuter le dossier 06. Vérifications B2B."
           },
           "response": []
+        },
+        {
+          "name": "Cas d'erreur",
+          "description": "Rejet 409 API_KEY_LIMIT_EXCEEDED lorsque le plafond de 3 clés actives principales par environnement est atteint.",
+          "item": [
+            {
+              "name": "409 — Création refusée au plafond 3/3 (API_KEY_LIMIT_EXCEEDED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const csrfCookie = pm.cookies.get('csrftoken');",
+                      "if (csrfCookie) {",
+                      "    pm.environment.set('csrf_token', csrfCookie);",
+                      "}",
+                      "pm.test('Statut HTTP 409 Conflict', function () {",
+                      "    pm.response.to.have.status(409);",
+                      "});",
+                      "pm.test('Code erreur API_KEY_LIMIT_EXCEEDED sans fuite raw_key', function () {",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.code).to.eql('API_KEY_LIMIT_EXCEEDED');",
+                      "    pm.expect(body).to.not.have.property('raw_key');",
+                      "});",
+                      "pm.test('En-têtes no-store présents', function () {",
+                      "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                      "    pm.expect(pm.response.headers.get('Pragma')).to.eql('no-cache');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-CSRFToken",
+                    "value": "{{csrf_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/companies/{{company_id}}/api-keys",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "companies",
+                    "{{company_id}}",
+                    "api-keys"
+                  ]
+                },
+                "description": "Prérequis : l'entreprise dispose déjà de 3 clés actives principales dans l'environnement sandbox (hors clés en grâce ou révoquées/expirées). La 4e création échoue en 409 API_KEY_LIMIT_EXCEEDED ; la rotation reste toujours autorisée à 3/3.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Cle Sandbox 4e Refus\",\n  \"environment\": \"sandbox\",\n  \"scopes\": [\n    \"api_key:whoami\"\n  ],\n  \"ttl_days\": 30\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ]
         }
       ]
     },

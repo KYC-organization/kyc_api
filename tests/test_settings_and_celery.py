@@ -14,6 +14,7 @@ from config import celery_app
 from config.settings import base as base_settings
 from config.settings.validators import (
     parse_api_key_peppers,
+    validate_positive_int_setting,
     validate_production_crypto_settings,
     validate_production_settings,
 )
@@ -261,4 +262,15 @@ def test_celery_beat_schedule_and_docker_compose_mounts() -> None:
     worker_cmd = " ".join(services["celery_worker"]["command"])
     assert "default,verifications,webhooks,maintenance" in worker_cmd
 
+
+def test_api_key_max_active_per_env_default_and_validation() -> None:
+    """API_KEY_MAX_ACTIVE_PER_ENV vaut 3 par défaut et rejette toute valeur non >= 1."""
+    assert base_settings.API_KEY_MAX_ACTIVE_PER_ENV == 3
+    assert settings.API_KEY_MAX_ACTIVE_PER_ENV == 3
+    assert validate_positive_int_setting(1, setting_name="API_KEY_MAX_ACTIVE_PER_ENV") == 1
+    assert validate_positive_int_setting(3, setting_name="API_KEY_MAX_ACTIVE_PER_ENV") == 3
+
+    for bad_value in (0, -1, -10, True, False, "3", 1.5, None):
+        with pytest.raises(ImproperlyConfigured):
+            validate_positive_int_setting(bad_value, setting_name="API_KEY_MAX_ACTIVE_PER_ENV")
 

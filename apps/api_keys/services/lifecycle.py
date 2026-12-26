@@ -4,11 +4,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef, QuerySet
 from django.utils import timezone
 
 from apps.api_keys.exceptions import (
     APIKeyAlreadyInactiveError,
+    APIKeyAlreadyRotatedError,
+    APIKeyGraceLimitExceededError,
+    APIKeyLimitExceededError,
     APIKeyNotFoundError,
     APIKeyOperationForbiddenError,
     APIKeyPrefixGenerationError,
@@ -34,11 +39,13 @@ from apps.audit_logs.models import AuditAction, AuditActorType, AuditOutcome
 from apps.audit_logs.services import record_audit_event
 from apps.companies.models import Company, CompanyStatus, Membership, MembershipStatus
 from apps.users.models import User
+from config.settings.validators import validate_positive_int_setting
 
 PostLockGuard = Callable[[Company, User], None]
 
 DEFAULT_GRACE_PERIOD_HOURS = 24
 MAX_GRACE_PERIOD_HOURS = 168
+DEFAULT_MAX_ACTIVE_API_KEYS_PER_ENV = 3
 
 MAX_TTL_DAYS_BY_ENVIRONMENT: dict[str, int] = {
     APIKeyEnvironment.SANDBOX: SANDBOX_MAX_TTL_DAYS,
@@ -332,6 +339,114 @@ def _ensure_api_key_currently_active(api_key: APIKey, *, now: datetime) -> None:
         raise APIKeyAlreadyInactiveError("API key is already revoked or expired.")
 
 
+def _get_max_active_api_keys_per_env() -> int:
+    """Retourne le plafond validé de clés API actives principales par environnement."""
+    raw_limit = getattr(
+        settings,
+        "API_KEY_MAX_ACTIVE_PER_ENV",
+        DEFAULT_MAX_ACTIVE_API_KEYS_PER_ENV,
+    )
+    return validate_positive_int_setting(
+        raw_limit,
+        setting_name="API_KEY_MAX_ACTIVE_PER_ENV",
+    )
+
+
+def _active_env_keys_queryset(
+    *,
+    company: Company,
+    environment: str,
+    now: datetime,
+) -> QuerySet[APIKey]:
+    """Retourne les clés actives d'un environnement annotées selon leur statut de rotation."""
+    rotated_child_exists = APIKey.objects.filter(rotated_from_id=OuterRef("pk"))
+    return APIKey.objects.filter(
+        company=company,
+        environment=environment,
+        status=APIKeyStatus.ACTIVE,
+        expires_at__gt=now,
+    ).annotate(_has_rotation=Exists(rotated_child_exists))
+
+
+def _count_active_primary_api_keys(
+    *,
+    company: Company,
+    environment: str,
+    now: datetime,
+) -> int:
+    """Compte les clés actives principales (hors clés expirées, révoquées ou en grâce)."""
+    return (
+        _active_env_keys_queryset(company=company, environment=environment, now=now)
+        .filter(_has_rotation=False)
+        .count()
+    )
+
+
+def _count_active_grace_api_keys(
+    *,
+    company: Company,
+    environment: str,
+    now: datetime,
+) -> int:
+    """Compte les clés actives actuellement en période de grâce après rotation."""
+    return (
+        _active_env_keys_queryset(company=company, environment=environment, now=now)
+        .filter(_has_rotation=True)
+        .count()
+    )
+
+
+def _ensure_active_key_quota_available(
+    *,
+    company: Company,
+    environment: str,
+    now: datetime,
+) -> None:
+    """Refuse la création en 409 si le plafond de clés actives principales est atteint."""
+    max_active = _get_max_active_api_keys_per_env()
+    active_count = _count_active_primary_api_keys(
+        company=company,
+        environment=environment,
+        now=now,
+    )
+    if active_count >= max_active:
+        raise APIKeyLimitExceededError(
+            f"Maximum active API keys limit ({max_active}) reached for environment {environment!r}."
+        )
+
+
+def _ensure_api_key_not_already_rotated(api_key: APIKey) -> None:
+    """Empêche de re-tourner une ancienne clé déjà remplacée et transitoirement en grâce."""
+    if APIKey.objects.filter(rotated_from_id=api_key.pk).exists():
+        raise APIKeyAlreadyRotatedError(
+            "API key has already been rotated and is in its grace period."
+        )
+
+
+def _ensure_grace_key_quota_available(
+    *,
+    company: Company,
+    environment: str,
+    now: datetime,
+    grace_period_hours: int,
+) -> None:
+    """Plafonne le nombre de clés actives en période de grâce pour éviter l'empilement."""
+    if grace_period_hours == 0:
+        return
+
+    max_grace = _get_max_active_api_keys_per_env()
+    grace_count = _count_active_grace_api_keys(
+        company=company,
+        environment=environment,
+        now=now,
+    )
+    if grace_count >= max_grace:
+        raise APIKeyGraceLimitExceededError(
+            f"Maximum active grace API keys limit ({max_grace}) reached "
+            f"for environment {environment!r}."
+        )
+
+
 def create_api_key(
     *,
     company: Company,
@@ -370,6 +485,11 @@ def create_api_key(
             post_lock_guard=post_lock_guard,
         )
         _validate_company_allows_create_or_rotate(locked_company, environment)
+        _ensure_active_key_quota_available(
+            company=locked_company,
+            environment=environment,
+            now=effective_now,
+        )
 
         api_key, raw_key = _create_persisted_api_key_with_retry(
             company=locked_company,
@@ -476,6 +596,13 @@ def rotate_api_key(
         locked_old_key = _lock_company_api_key(locked_company, api_key)
         _validate_company_allows_create_or_rotate(locked_company, locked_old_key.environment)
         _ensure_api_key_currently_active(locked_old_key, now=effective_now)
+        _ensure_api_key_not_already_rotated(locked_old_key)
+        _ensure_grace_key_quota_available(
+            company=locked_company,
+            environment=locked_old_key.environment,
+            now=effective_now,
+            grace_period_hours=valid_grace_hours,
+        )
 
         new_default_ttl, resolved_new_expires = _resolve_rotation_expiration(
             old_key=locked_old_key,
