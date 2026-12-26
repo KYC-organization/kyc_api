@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "apps.webhooks",
     "apps.usage",
     "apps.dashboard",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
@@ -291,6 +292,7 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
     # Évite la collision Status316Enum entre VerificationDetail et DashboardVerificationDetail.
     "ENUM_NAME_OVERRIDES": {
         "VerificationLifecycleStatusEnum": "apps.verifications.models.VerificationStatus",
+        "InvoiceLifecycleStatusEnum": "apps.billing.models.InvoiceStatus",
     },
 }
 

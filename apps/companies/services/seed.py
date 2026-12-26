@@ -72,6 +72,7 @@ TENANT_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
         "tenant",
     ),
     PermissionSpec("usage.read", "Read company usage records and aggregations", "tenant"),
+    PermissionSpec("billing.read", "Read company billing plan, statements, and invoices", "tenant"),
     PermissionSpec("dashboard.read", "Read company dashboard summary", "tenant"),
     PermissionSpec(
         "verifications.read",
@@ -106,6 +107,16 @@ INTERNAL_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     PermissionSpec("internal.staff.manage", "Manage SikaID internal staff roles", "internal"),
     PermissionSpec("internal.audit.read", "Read platform audit logs", "internal"),
     PermissionSpec("internal.support.read", "Read support diagnostics", "internal"),
+    PermissionSpec(
+        "internal.billing.read",
+        "Read pricing plans, assignments, invoices, and payments",
+        "internal",
+    ),
+    PermissionSpec(
+        "internal.billing.manage",
+        "Manage pricing plans, assignments, invoices, and manual payments",
+        "internal",
+    ),
 )
 
 ALL_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
