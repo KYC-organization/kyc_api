@@ -169,6 +169,15 @@ class AuditAction(models.TextChoices):
     BILLING_INVOICE_VOIDED = "billing.invoice_voided", "Billing invoice voided"
     BILLING_PAYMENT_RECORDED = "billing.payment_recorded", "Billing payment recorded"
 
+    INTERNAL_SUPPORT_NOTE_CREATED = (
+        "internal.support_note_created",
+        "Internal support note created",
+    )
+    INTERNAL_SUPPORT_WEBHOOK_REPLAYED = (
+        "internal.support_webhook_replayed",
+        "Internal support webhook replayed",
+    )
+
 
 class AuditLog(models.Model):
     """Événement d'audit immuable en ajout seul stockant des UUID bruts sans clés étrangères."""

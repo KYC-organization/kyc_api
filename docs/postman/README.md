@@ -96,8 +96,19 @@ eports.export, Owner/Admin uniquement, max 5 000 lignes, plafond 366 j UTC, prot
     - **Client (lecture seule, Owner/Admin + MFA uniquement ; Analyst et Viewer refusés en `403`, brouillons strictement masqués)** : `GET /api/v1/companies/{{company_id}}/billing/plan`, `GET .../billing/statement?from=&to=`, `GET .../billing/invoices`, `GET .../billing/invoices/{{billing_invoice_id}}`.
     - **Cas d'erreur** : trop-perçu (`400 INVOICE_OVERPAYMENT`), mutation interne sans `X-CSRFToken` (`403`), mutations client (`405`).
     - **En-têtes vérifiés** : `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`.
-12. **02. Auth — Déconnexion**
-   - `POST /api/v1/auth/logout` (`204 No Content`).
+12. **12. Administration interne & Support**
+    - **Variables d'environnement** : `internal_application_id`, `internal_note_id`, `support_verification_id`, `support_delivery_id`, `internal_from`, `internal_to` (vides par défaut ; aucun secret ni donnée réelle).
+    - **Vue d'ensemble, dossiers & audit (`internal_super_admin`, `internal_compliance_reviewer` ou `internal_support` + MFA)** : `GET /api/v1/internal/overview` (`internal_super_admin` / `internal_compliance_reviewer` / `internal_support`), `GET /api/v1/internal/applications` (capture `{{internal_application_id}}`), `GET /api/v1/internal/applications/{{internal_application_id}}`, `GET /api/v1/internal/audit-logs` (sans `ip_address` ni `user_agent`).
+    - **Support multi-tenant (`internal_super_admin` ou `internal_support` + MFA ; `internal_compliance_reviewer` refusé en `403`)** :
+      - `GET /api/v1/internal/support/companies/{{company_id}}/overview` (plan actif et compteurs factures sans montants) ;
+      - `GET /api/v1/internal/support/companies/{{company_id}}/notes` et `POST .../notes` (`X-CSRFToken`, capture `{{internal_note_id}}`) ;
+      - `GET /api/v1/internal/support/verifications` (capture `{{support_verification_id}}`) et `GET .../verifications/{{support_verification_id}}` (zéro PII ni image) ;
+      - `GET /api/v1/internal/support/webhook-deliveries` (capture `{{support_delivery_id}}`), `GET .../webhook-deliveries/{{support_delivery_id}}` et `POST .../replay` (`X-CSRFToken`) ;
+      - `GET /api/v1/internal/support/usage`.
+    - **Cas d'erreur** : plage > 366 jours (`400`), mutation sans `X-CSRFToken` (`403`), route en lecture seule en `POST`/`DELETE` (`405`), rejeu d'une livraison non `failed` (`409`).
+    - **En-têtes vérifiés** : `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`.
+13. **02. Auth — Déconnexion**
+    - `POST /api/v1/auth/logout` (`204 No Content`).
 
 ---
 
