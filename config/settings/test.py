@@ -67,6 +67,8 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=True)
 CELERY_TASK_EAGER_PROPAGATES = True
 
+OPENAPI_DOCS_ENABLED: bool = env.bool("OPENAPI_DOCS_ENABLED", default=True)
+OPENAPI_REQUIRE_INTERNAL_STAFF: bool = env.bool("OPENAPI_REQUIRE_INTERNAL_STAFF", default=False)
 SPECTACULAR_SETTINGS = {
     **SPECTACULAR_SETTINGS,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],

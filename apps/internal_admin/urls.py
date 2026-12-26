@@ -6,6 +6,7 @@ from apps.internal_admin.views_audit import InternalAuditLogListView
 from apps.internal_admin.views_overview import (
     InternalApplicationDetailView,
     InternalApplicationListView,
+    InternalMeView,
     InternalOverviewView,
 )
 from apps.internal_admin.views_support import (
@@ -20,6 +21,7 @@ from apps.internal_admin.views_support import (
 )
 
 urlpatterns = [
+    path("me", InternalMeView.as_view(), name="internal-me"),
     path("overview", InternalOverviewView.as_view(), name="internal-overview"),
     path(
         "applications",

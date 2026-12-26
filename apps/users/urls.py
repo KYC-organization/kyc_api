@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.users.views import (
+    AuthMeView,
     CsrfTokenView,
     LoginView,
     LogoutView,
@@ -18,6 +19,7 @@ from apps.users.views import (
 
 urlpatterns = [
     path("csrf", CsrfTokenView.as_view(), name="auth-csrf"),
+    path("me", AuthMeView.as_view(), name="auth-me"),
     path("register", RegisterView.as_view(), name="auth-register"),
     path("verify-email", VerifyEmailView.as_view(), name="auth-verify-email"),
     path(

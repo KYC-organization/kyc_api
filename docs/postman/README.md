@@ -50,7 +50,8 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
    - `POST /api/v1/auth/login` : ouvre la session (ou démarre le challenge pré-auth MFA).
    - Si la MFA est demandée (`mfa_enrollment_required` ou `mfa_verification_required`) :
      - Enrôlement : `POST /api/v1/auth/mfa/enroll` (stocke `{{totp_secret}}`), générer le code TOTP à 6 chiffres dans votre application d'authentification locale, renseigner `{{totp_code}}`, puis appeler `POST /api/v1/auth/mfa/confirm` (enregistre un code de secours dans `{{recovery_code}}`).
-     - Connexion ultérieure avec MFA déjà activée : `POST /api/v1/auth/mfa/verify`.
+      - Connexion ultérieure avec MFA déjà activée : `POST /api/v1/auth/mfa/verify`.
+   - `GET /api/v1/auth/me` : bootstrap de session côté frontend (`user`, état MFA et appartenances entreprises actives avec permissions tenant triées, zéro donnée staff interne).
 3. **03. Onboarding**
    - `POST /api/v1/onboarding/applications` : crée l'entreprise (statut `pending_validation`) et le dossier d'onboarding (`{{company_id}}` et `{{application_id}}` capturés automatiquement).
    - Si le compte Owner n'avait pas encore la MFA active, compléter l'étape MFA (dossier **02. Auth**).
@@ -84,13 +85,13 @@ Ce dossier contient la collection Postman officielle de l'API SikaID (format **P
 10. **10. Dashboard client**
     - **Session + MFA + RBAC strict (Viewer refusé en 403 sur les 6 routes ; Analyst refusé en 403 sur les 2 exports)** :
       - GET /api/v1/companies/{{company_id}}/dashboard/summary (dashboard.read) : vue d'ensemble UTC (vérifications, consommation UsageRecord, compteurs de ressources actives).
-      - GET /api/v1/companies/{{company_id}}/dashboard/verifications (erifications.read) : historique paginé et filtrable sans PII ni image.
-      - GET /api/v1/companies/{{company_id}}/dashboard/verifications/{{verification_id}} (erifications.read) : détail non sensible (404 hors tenant).
-      - GET /api/v1/companies/{{company_id}}/dashboard/activity (udit_logs.read) : journal AuditLog tenant filtré (liste blanche stricte, sans staff interne ni IP/user_agent).
+      - GET /api/v1/companies/{{company_id}}/dashboard/verifications ( erifications.read) : historique paginé et filtrable sans PII ni image.
+      - GET /api/v1/companies/{{company_id}}/dashboard/verifications/{{verification_id}} ( erifications.read) : détail non sensible (404 hors tenant).
+      - GET /api/v1/companies/{{company_id}}/dashboard/activity ( udit_logs.read) : journal AuditLog tenant filtré (liste blanche stricte, sans staff interne ni IP/user_agent).
       - GET /api/v1/companies/{{company_id}}/dashboard/exports/verifications?export_format=csv|json et GET /api/v1/companies/{{company_id}}/dashboard/exports/usage?export_format=csv|json (
 eports.export, Owner/Admin uniquement, max 5 000 lignes, plafond 366 j UTC, protection anti-CSV-injection, AuditLog systématique).
     - **En-têtes vérifiés** : Cache-Control: no-store, Pragma: no-cache, X-Content-Type-Options: nosniff (+ Content-Disposition: attachment sur les exports).
-    - **Cas d'erreur** : ?export_format=xml (400 INVALID_EXPORT_FORMAT), ction=internal.role_assigned (400 INVALID_ACTIVITY_ACTION), plage > 366 jours (400 DASHBOARD_RANGE_TOO_LARGE), mutation POST sur /summary (405).
+    - **Cas d'erreur** : ?export_format=xml (400 INVALID_EXPORT_FORMAT),  ction=internal.role_assigned (400 INVALID_ACTIVITY_ACTION), plage > 366 jours (400 DASHBOARD_RANGE_TOO_LARGE), mutation POST sur /summary (405).
     - **Piège DRF évité** : toujours utiliser ?export_format=csv|json (jamais ?format=).
 11. **11. Facturation (Interne & Client)**
     - **Variables d'environnement** : `billing_plan_id`, `billing_invoice_id`, `billing_from`, `billing_to` (vides par défaut, renseignées localement ou capturées automatiquement ; aucun secret ni donnée réelle).
@@ -100,7 +101,7 @@ eports.export, Owner/Admin uniquement, max 5 000 lignes, plafond 366 j UTC, prot
     - **En-têtes vérifiés** : `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`.
 12. **12. Administration interne & Support**
     - **Variables d'environnement** : `internal_application_id`, `internal_note_id`, `support_verification_id`, `support_delivery_id`, `internal_from`, `internal_to` (vides par défaut ; aucun secret ni donnée réelle).
-    - **Vue d'ensemble, dossiers & audit (`internal_super_admin`, `internal_compliance_reviewer` ou `internal_support` + MFA)** : `GET /api/v1/internal/overview` (`internal_super_admin` / `internal_compliance_reviewer` / `internal_support`), `GET /api/v1/internal/applications` (capture `{{internal_application_id}}`), `GET /api/v1/internal/applications/{{internal_application_id}}`, `GET /api/v1/internal/audit-logs` (sans `ip_address` ni `user_agent`).
+    - **Session staff & Vue d'ensemble (`internal_super_admin`, `internal_compliance_reviewer` ou `internal_support` + MFA)** : `GET /api/v1/internal/me` (identité, rôle actif et permissions `internal.*`), `GET /api/v1/internal/overview`, `GET /api/v1/internal/applications` (capture `{{internal_application_id}}`), `GET /api/v1/internal/applications/{{internal_application_id}}`, `GET /api/v1/internal/audit-logs` (sans `ip_address` ni `user_agent`).
     - **Support multi-tenant (`internal_super_admin` ou `internal_support` + MFA ; `internal_compliance_reviewer` refusé en `403`)** :
       - `GET /api/v1/internal/support/companies/{{company_id}}/overview` (plan actif et compteurs factures sans montants) ;
       - `GET /api/v1/internal/support/companies/{{company_id}}/notes` et `POST .../notes` (`X-CSRFToken`, capture `{{internal_note_id}}`) ;

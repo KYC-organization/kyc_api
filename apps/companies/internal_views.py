@@ -243,7 +243,7 @@ class InternalStaffReactivateView(_InternalAPIView):
 
     required_internal_permission = "internal.staff.manage"
 
-    @extend_schema(responses={200: InternalAssignmentSummarySerializer})
+    @extend_schema(request=None, responses={200: InternalAssignmentSummarySerializer})
     def post(self, request: Request, user_id: uuid.UUID) -> Response:
         """Appelle reactivate_internal_role pour un membre interne suspendu."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -328,7 +328,7 @@ class InternalApplicationApproveOnboardingView(_InternalAPIView):
 
     required_internal_permission = "internal.companies.validate_onboarding"
 
-    @extend_schema(responses={200: InternalApplicationReviewResponseSerializer})
+    @extend_schema(request=None, responses={200: InternalApplicationReviewResponseSerializer})
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
         """Approuve un dossier d'onboarding et fait passer l'entreprise en sandbox."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -387,7 +387,7 @@ class InternalApplicationApproveProductionView(_InternalAPIView):
 
     required_internal_permission = "internal.companies.approve_production"
 
-    @extend_schema(responses={200: InternalApplicationReviewResponseSerializer})
+    @extend_schema(request=None, responses={200: InternalApplicationReviewResponseSerializer})
     def post(self, request: Request, application_id: uuid.UUID) -> Response:
         """Approuve un dossier de passage en production et passe l'entreprise en active."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)
@@ -499,7 +499,7 @@ class InternalCompanyCloseView(_InternalAPIView):
 
     required_internal_permission = "internal.companies.manage_status"
 
-    @extend_schema(responses={200: CompanyCloseResponseSerializer})
+    @extend_schema(request=None, responses={200: CompanyCloseResponseSerializer})
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
         """Réutilise close_company avec actor_scope=internal pour fermer une entreprise."""
         session_hash, session_mfa_verified_at = _get_session_auth_context(request)

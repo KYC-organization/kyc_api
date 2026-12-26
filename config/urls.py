@@ -1,10 +1,11 @@
 """Configuration des routes URL racine de l'API SikaID."""
 
 from django.urls import include, path
-from drf_spectacular.views import (
-    SpectacularAPIView,
-    SpectacularRedocView,
-    SpectacularSwaggerView,
+
+from apps.common.openapi_views import (
+    GatedSpectacularAPIView,
+    GatedSpectacularRedocView,
+    GatedSpectacularSwaggerView,
 )
 
 urlpatterns = [
@@ -20,15 +21,15 @@ urlpatterns = [
     path("api/v1/", include("apps.billing.urls")),
     path("api/v1/internal/", include("apps.billing.internal_urls")),
     path("api/v1/internal/", include("apps.internal_admin.urls")),
-    path("api/schema/", SpectacularAPIView.as_view(), name="openapi-schema"),
+    path("api/schema/", GatedSpectacularAPIView.as_view(), name="openapi-schema"),
     path(
         "api/docs/",
-        SpectacularSwaggerView.as_view(url_name="openapi-schema"),
+        GatedSpectacularSwaggerView.as_view(url_name="openapi-schema"),
         name="swagger-ui",
     ),
     path(
         "api/redoc/",
-        SpectacularRedocView.as_view(url_name="openapi-schema"),
+        GatedSpectacularRedocView.as_view(url_name="openapi-schema"),
         name="redoc-ui",
     ),
 ]

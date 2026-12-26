@@ -4,9 +4,11 @@ import uuid
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.companies.internal_permissions import IsActiveInternalStaff
 from apps.internal_admin.openapi import (
     build_applications_parameters,
     build_overview_parameters,
@@ -15,6 +17,7 @@ from apps.internal_admin.serializers import (
     InternalAdminApplicationItemSerializer,
     InternalAdminApplicationListResponseSerializer,
     InternalAdminErrorResponseSerializer,
+    InternalMeResponseSerializer,
     InternalOverviewResponseSerializer,
 )
 from apps.internal_admin.services.applications import (
@@ -32,6 +35,40 @@ from apps.internal_admin.views_helpers import (
     paginate_items,
     serialize_application,
 )
+from apps.users.permissions import RequireMFAIfMandatory
+
+
+class InternalMeView(BaseInternalAdminAPIView):
+    """GET /api/v1/internal/me — profil staff interne actif et permissions RBAC."""
+
+    permission_classes = [IsAuthenticated, RequireMFAIfMandatory, IsActiveInternalStaff]
+
+    @extend_schema(
+        operation_id="v1_internal_me_retrieve",
+        tags=["Internal Admin"],
+        summary="Consulter la session et les permissions RBAC du staff interne",
+        responses={
+            200: InternalMeResponseSerializer,
+            403: InternalAdminErrorResponseSerializer,
+        },
+    )
+    def get(self, request: Request) -> Response:
+        """Retourne l'utilisateur interne, son rôle actif et ses permissions triées."""
+        assignment = request.internal_assignment  # type: ignore[attr-defined]
+        actor_permissions = request.internal_permissions  # type: ignore[attr-defined]
+        payload = {
+            "user": {
+                "id": str(request.user.id),
+                "email": request.user.email,
+            },
+            "role": {
+                "id": str(assignment.role_id),
+                "code": assignment.role.code,
+                "name": assignment.role.name,
+            },
+            "permissions": sorted(actor_permissions),
+        }
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class InternalOverviewView(BaseInternalAdminAPIView):

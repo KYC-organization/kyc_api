@@ -12,6 +12,32 @@ class InternalAdminErrorResponseSerializer(serializers.Serializer):
     detail = serializers.CharField()
 
 
+class InternalMeUserSerializer(serializers.Serializer):
+    """Identité minimale du staff interne retournée par GET /api/v1/internal/me."""
+
+    id = serializers.UUIDField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+
+
+class InternalMeRoleSerializer(serializers.Serializer):
+    """Rôle interne actif retourné par GET /api/v1/internal/me."""
+
+    id = serializers.UUIDField(read_only=True)
+    code = serializers.CharField(read_only=True, allow_null=True)
+    name = serializers.CharField(read_only=True)
+
+
+class InternalMeResponseSerializer(serializers.Serializer):
+    """Payload de bootstrap SPA du back-office interne (GET /api/v1/internal/me)."""
+
+    user = InternalMeUserSerializer(read_only=True)
+    role = InternalMeRoleSerializer(read_only=True)
+    permissions = serializers.ListField(
+        child=serializers.CharField(read_only=True),
+        read_only=True,
+    )
+
+
 class InternalSupportNoteCreateSerializer(serializers.Serializer):
     """Payload de création d'une note support interne append-only."""
 
