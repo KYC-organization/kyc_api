@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
@@ -18,6 +18,7 @@ from apps.api_keys.permissions import HasAPIKeyScope, IsAPIKeyAuthenticated
 from apps.api_keys.serializers import (
     APIKeyCreatedResponseSerializer,
     APIKeyCreateSerializer,
+    APIKeyErrorResponseSerializer,
     APIKeyMeSerializer,
     APIKeyRotateSerializer,
     APIKeySummarySerializer,
@@ -128,7 +129,18 @@ class CompanyAPIKeyListCreateView(_BaseTenantAPIKeyView):
 
     @extend_schema(
         request=APIKeyCreateSerializer,
-        responses={201: APIKeyCreatedResponseSerializer},
+        responses={
+            201: APIKeyCreatedResponseSerializer,
+            400: APIKeyErrorResponseSerializer,
+            403: APIKeyErrorResponseSerializer,
+            409: OpenApiResponse(
+                response=APIKeyErrorResponseSerializer,
+                description=(
+                    "Plafond de clés API actives principales atteint pour l'environnement "
+                    "(`API_KEY_LIMIT_EXCEEDED`)."
+                ),
+            ),
+        },
     )
     def post(self, request: Request, company_id: uuid.UUID) -> Response:
         """Crée une nouvelle clé API sous un garde post-verrou RBAC/MFA/session réel."""
@@ -168,7 +180,20 @@ class CompanyAPIKeyRotateView(_BaseTenantAPIKeyView):
 
     @extend_schema(
         request=APIKeyRotateSerializer,
-        responses={201: APIKeyCreatedResponseSerializer},
+        responses={
+            201: APIKeyCreatedResponseSerializer,
+            400: APIKeyErrorResponseSerializer,
+            403: APIKeyErrorResponseSerializer,
+            404: APIKeyErrorResponseSerializer,
+            409: OpenApiResponse(
+                response=APIKeyErrorResponseSerializer,
+                description=(
+                    "Clé déjà inactive (`API_KEY_ALREADY_INACTIVE`), déjà remplacée "
+                    "en période de grâce (`API_KEY_ALREADY_ROTATED`), ou plafond de clés "
+                    "actives en période de grâce atteint (`API_KEY_GRACE_LIMIT_EXCEEDED`)."
+                ),
+            ),
+        },
     )
     def post(self, request: Request, company_id: uuid.UUID, api_key_id: uuid.UUID) -> Response:
         """Effectue la rotation de la clé API active et retourne le nouveau raw_key une fois."""

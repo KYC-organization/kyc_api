@@ -55,6 +55,27 @@ class APIKeyAlreadyInactiveError(APIKeyServiceError):
     default_status_code = 409
 
 
+class APIKeyLimitExceededError(APIKeyServiceError):
+    """Levée lorsque le plafond de clés API actives par environnement est atteint."""
+
+    default_code = "API_KEY_LIMIT_EXCEEDED"
+    default_status_code = 409
+
+
+class APIKeyAlreadyRotatedError(APIKeyServiceError):
+    """Levée lors de la rotation d'une clé déjà remplacée en période de grâce."""
+
+    default_code = "API_KEY_ALREADY_ROTATED"
+    default_status_code = 409
+
+
+class APIKeyGraceLimitExceededError(APIKeyServiceError):
+    """Levée lorsque le plafond de clés API actives en période de grâce est atteint."""
+
+    default_code = "API_KEY_GRACE_LIMIT_EXCEEDED"
+    default_status_code = 409
+
+
 class APIKeyPrefixGenerationError(APIKeyServiceError):
     """Levée lorsque les tentatives bornées de résolution de collision de préfixe sont épuisées."""
 

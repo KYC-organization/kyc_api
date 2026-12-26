@@ -5,13 +5,20 @@ import threading
 import uuid
 from datetime import timedelta
 
+import pyotp
 import pytest
-from django.db import IntegrityError, connections, transaction
+from django.core.exceptions import ImproperlyConfigured
+from django.db import IntegrityError, connection, connections, transaction
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.api_keys.exceptions import (
     APIKeyAlreadyInactiveError,
+    APIKeyAlreadyRotatedError,
+    APIKeyGraceLimitExceededError,
+    APIKeyLimitExceededError,
     APIKeyOperationForbiddenError,
     APIKeyPrefixGenerationError,
     ConflictingExpirationParametersError,
@@ -44,7 +51,9 @@ from apps.companies.models import (
     RBACScope,
     Role,
 )
-from apps.users.models import User
+from apps.companies.services.tenant_roles import create_tenant_system_roles
+from apps.users.models import MFAStatus, User, UserMFA
+from apps.users.services.mfa import encrypt_totp_secret, generate_totp_secret
 
 
 def _create_user(prefix: str = "apikey-user") -> User:
@@ -751,18 +760,19 @@ def test_concurrent_batch_expire_skip_locked_processes_each_due_key_once() -> No
     company = _create_company("conc-exp", status=CompanyStatus.ACTIVE)
     actor = _create_user("conc-exp")
     past = timezone.now() - timedelta(days=2)
-    due_keys = [
-        create_api_key(
-            company=company,
-            actor=actor,
-            name=f"Due Key {idx}",
-            environment=APIKeyEnvironment.SANDBOX,
-            scope_codes=["api_key:whoami"],
-            ttl_days=1,
-            now=past,
-        ).api_key
-        for idx in range(4)
-    ]
+    with override_settings(API_KEY_MAX_ACTIVE_PER_ENV=10):
+        due_keys = [
+            create_api_key(
+                company=company,
+                actor=actor,
+                name=f"Due Key {idx}",
+                environment=APIKeyEnvironment.SANDBOX,
+                scope_codes=["api_key:whoami"],
+                ttl_days=1,
+                now=past,
+            ).api_key
+            for idx in range(4)
+        ]
     future_key = create_api_key(
         company=company,
         actor=actor,
@@ -855,3 +865,346 @@ def test_dynamic_expiration_and_post_lock_guard_extension_point() -> None:
     assert guard_exc.value.code == "GUARD_DENIED"
     assert guard_calls == [(company.id, actor.id)]
     assert not APIKey.objects.filter(company=company, name="Should Not Persist").exists()
+
+
+# ---------------------------------------------------------------------------
+# Quota par environnement (API_KEY_MAX_ACTIVE_PER_ENV=3) et rotation en grâce
+# ---------------------------------------------------------------------------
+
+
+def _create_owner_api_client(
+    prefix: str,
+    *,
+    company_status: str = CompanyStatus.ACTIVE,
+) -> tuple[Company, User, APIClient]:
+    """Crée une entreprise, un Owner avec MFA vérifiée et un APIClient authentifié."""
+    company = _create_company(prefix, status=company_status)
+    roles = create_tenant_system_roles(company)
+    owner = _create_user(f"owner-{prefix}")
+    owner.is_email_verified = True
+    owner.save(update_fields=["is_email_verified"])
+    Membership.objects.create(
+        user=owner,
+        company=company,
+        role=roles["owner"],
+        status=MembershipStatus.ACTIVE,
+    )
+    totp_secret = generate_totp_secret()
+    UserMFA.objects.create(
+        user=owner,
+        status=MFAStatus.ENABLED,
+        secret_encrypted=encrypt_totp_secret(totp_secret),
+        confirmed_at=timezone.now(),
+    )
+    client = APIClient()
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        {"email": owner.email, "password": "ValidTestPassword123!"},
+        format="json",
+    )
+    assert login_resp.status_code == 200
+    verify_resp = client.post(
+        "/api/v1/auth/mfa/verify",
+        {"code": pyotp.TOTP(totp_secret).now()},
+        format="json",
+    )
+    assert verify_resp.status_code == 200
+    return company, owner, client
+
+
+def _create_three_keys(company: Company, actor: User, *, environment: str) -> list[APIKey]:
+    """Crée 3 clés API actives principales dans un environnement donné."""
+    return [
+        create_api_key(
+            company=company,
+            actor=actor,
+            name=f"{environment} Key {idx}",
+            environment=environment,
+            scope_codes=["api_key:whoami"],
+        ).api_key
+        for idx in range(3)
+    ]
+
+
+@pytest.mark.django_db
+def test_api_key_quota_3_per_env_independent_and_lock_order() -> None:
+    """Vérifie le plafond 3 sandbox + 3 live indépendants et le verrou select_for_update."""
+    company = _create_company("quota-env", status=CompanyStatus.ACTIVE)
+    actor = _create_user("quota-env")
+    _create_three_keys(company, actor, environment=APIKeyEnvironment.SANDBOX)
+
+    # Le quota sandbox=3 n'empêche pas la création de 3 clés live indépendantes.
+    _create_three_keys(company, actor, environment=APIKeyEnvironment.LIVE)
+
+    with CaptureQueriesContext(connection) as ctx:
+        with pytest.raises(APIKeyLimitExceededError) as sbx_exc:
+            create_api_key(
+                company=company,
+                actor=actor,
+                name="Sandbox 4th",
+                environment=APIKeyEnvironment.SANDBOX,
+                scope_codes=["api_key:whoami"],
+            )
+    assert sbx_exc.value.status_code == 409
+    assert sbx_exc.value.code == "API_KEY_LIMIT_EXCEEDED"
+    # Le verrou transactionnel sur Company précède bien le comptage du quota.
+    assert any("FOR UPDATE" in q["sql"] and "companies_company" in q["sql"] for q in ctx)
+
+    with pytest.raises(APIKeyLimitExceededError):
+        create_api_key(
+            company=company,
+            actor=actor,
+            name="Live 4th",
+            environment=APIKeyEnvironment.LIVE,
+            scope_codes=["api_key:whoami"],
+        )
+
+
+@pytest.mark.django_db
+def test_api_key_quota_frees_slot_on_revocation_and_expiration() -> None:
+    """Une clé révoquée ou expirée libère immédiatement son emplacement sur le quota."""
+    company = _create_company("quota-free", status=CompanyStatus.ACTIVE)
+    actor = _create_user("quota-free")
+    base_now = timezone.now()
+
+    k1 = create_api_key(
+        company=company,
+        actor=actor,
+        name="Revocable",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+        now=base_now,
+    ).api_key
+    create_api_key(
+        company=company,
+        actor=actor,
+        name="Short Expiry",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+        ttl_days=1,
+        now=base_now,
+    )
+    create_api_key(
+        company=company,
+        actor=actor,
+        name="Long Key",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+        now=base_now,
+    )
+
+    # La révocation libère aussitôt 1 emplacement.
+    revoke_api_key(company=company, actor=actor, api_key=k1, now=base_now)
+    k4 = create_api_key(
+        company=company,
+        actor=actor,
+        name="After Revoke",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+        now=base_now,
+    ).api_key
+    assert k4.status == APIKeyStatus.ACTIVE
+
+    # À t + 2 jours, Short Expiry a expires_at <= now (même avant le batch Celery) -> slot libéré.
+    later = base_now + timedelta(days=2)
+    k5 = create_api_key(
+        company=company,
+        actor=actor,
+        name="After Expiry",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+        now=later,
+    ).api_key
+    assert k5.status == APIKeyStatus.ACTIVE
+
+
+@pytest.mark.django_db
+def test_api_key_http_409_no_secret_leak_and_multi_tenant_isolation() -> None:
+    """POST /api-keys rejette la 4e clé en 409 sans fuite ; un autre tenant reste à 0/3."""
+    company_a, owner_a, client_a = _create_owner_api_client("http-quota-a")
+    company_b, _, client_b = _create_owner_api_client("http-quota-b")
+    _create_three_keys(company_a, owner_a, environment=APIKeyEnvironment.SANDBOX)
+
+    audit_before = AuditLog.objects.filter(company_id=company_a.id).count()
+    resp_409 = client_a.post(
+        f"/api/v1/companies/{company_a.id}/api-keys",
+        {
+            "name": "Blocked 4th",
+            "environment": "sandbox",
+            "scopes": ["api_key:whoami"],
+        },
+        format="json",
+    )
+    assert resp_409.status_code == 409
+    assert resp_409["Cache-Control"] == "no-store"
+    assert resp_409["Pragma"] == "no-cache"
+    assert resp_409.json()["code"] == "API_KEY_LIMIT_EXCEEDED"
+    assert "raw_key" not in resp_409.json()
+    assert APIKey.objects.filter(company=company_a, environment="sandbox").count() == 3
+    assert AuditLog.objects.filter(company_id=company_a.id).count() == audit_before
+
+    # L'entreprise B est strictement isolée et peut créer ses propres clés sandbox.
+    resp_b = client_b.post(
+        f"/api/v1/companies/{company_b.id}/api-keys",
+        {
+            "name": "Tenant B Key 1",
+            "environment": "sandbox",
+            "scopes": ["api_key:whoami"],
+        },
+        format="json",
+    )
+    assert resp_b.status_code == 201
+    assert resp_b.json()["raw_key"].startswith("sk_test_")
+
+
+@pytest.mark.django_db
+def test_rotation_allowed_at_quota_with_grace_and_blocks_grace_key_rerotation() -> None:
+    """À 3/3, rotate avec grâce réussit (201) sans bloquer, mais re-tourner la grâce renvoie 409."""
+    company, owner, client = _create_owner_api_client("rot-quota")
+    keys = _create_three_keys(company, owner, environment=APIKeyEnvironment.SANDBOX)
+    target = keys[0]
+
+    # À 3/3, la rotation avec période de grâce de 24 h doit impérativement réussir.
+    rot_resp = client.post(
+        f"/api/v1/companies/{company.id}/api-keys/{target.id}/rotate",
+        {"grace_period_hours": 24, "new_ttl_days": 30},
+        format="json",
+    )
+    assert rot_resp.status_code == 201
+    assert rot_resp["Cache-Control"] == "no-store"
+    assert rot_resp.json()["rotated_from_id"] == str(target.id)
+    assert rot_resp.json()["raw_key"].startswith("sk_test_")
+
+    # L'entreprise a maintenant 4 lignes actives en base (3 principales + 1 en grâce),
+    # mais le quota principal reste à 3/3 : la création d'une nouvelle clé reste refusée en 409.
+    create_after_rot = client.post(
+        f"/api/v1/companies/{company.id}/api-keys",
+        {"name": "Still Blocked", "environment": "sandbox", "scopes": ["api_key:whoami"]},
+        format="json",
+    )
+    assert create_after_rot.status_code == 409
+    assert create_after_rot.json()["code"] == "API_KEY_LIMIT_EXCEEDED"
+
+    # Anti-abus : impossible de re-tourner l'ancienne clé déjà remplacée et en grâce.
+    rerotate_grace = client.post(
+        f"/api/v1/companies/{company.id}/api-keys/{target.id}/rotate",
+        {"grace_period_hours": 24},
+        format="json",
+    )
+    assert rerotate_grace.status_code == 409
+    assert rerotate_grace.json()["code"] == "API_KEY_ALREADY_ROTATED"
+
+    with pytest.raises(APIKeyAlreadyRotatedError):
+        rotate_api_key(company=company, actor=owner, api_key=target, grace_period_hours=12)
+
+
+@pytest.mark.django_db
+def test_api_key_quota_respects_custom_setting_and_rejects_invalid_value() -> None:
+    """API_KEY_MAX_ACTIVE_PER_ENV est configurable dynamiquement et refuse < 1."""
+    company = _create_company("quota-cfg", status=CompanyStatus.ACTIVE)
+    actor = _create_user("quota-cfg")
+
+    with override_settings(API_KEY_MAX_ACTIVE_PER_ENV=1):
+        create_api_key(
+            company=company,
+            actor=actor,
+            name="Only One",
+            environment=APIKeyEnvironment.SANDBOX,
+            scope_codes=["api_key:whoami"],
+        )
+        with pytest.raises(APIKeyLimitExceededError):
+            create_api_key(
+                company=company,
+                actor=actor,
+                name="Second Blocked",
+                environment=APIKeyEnvironment.SANDBOX,
+                scope_codes=["api_key:whoami"],
+            )
+
+    with override_settings(API_KEY_MAX_ACTIVE_PER_ENV=0):
+        with pytest.raises(ImproperlyConfigured):
+            create_api_key(
+                company=company,
+                actor=actor,
+                name="Invalid Quota",
+                environment=APIKeyEnvironment.SANDBOX,
+                scope_codes=["api_key:whoami"],
+            )
+
+
+@pytest.mark.django_db
+def test_chained_rotation_caps_active_grace_keys_but_allows_zero_grace() -> None:
+    """Empilement en chaîne bloqué au-delà de 3 clés en grâce, mais grace_period_hours=0 admis."""
+    company, owner, client = _create_owner_api_client("chain-rot")
+    k1 = create_api_key(
+        company=company,
+        actor=owner,
+        name="Chain Key",
+        environment=APIKeyEnvironment.SANDBOX,
+        scope_codes=["api_key:whoami"],
+    ).api_key
+    live_key = create_api_key(
+        company=company,
+        actor=owner,
+        name="Live Key",
+        environment=APIKeyEnvironment.LIVE,
+        scope_codes=["api_key:whoami"],
+    ).api_key
+
+    # 3 rotations en chaîne avec grâce créent 3 clés actives en grâce (K1, K1_v2, K1_v3).
+    current_id = str(k1.id)
+    for _ in range(3):
+        resp = client.post(
+            f"/api/v1/companies/{company.id}/api-keys/{current_id}/rotate",
+            {"grace_period_hours": 24},
+            format="json",
+        )
+        assert resp.status_code == 201
+        current_id = resp.json()["id"]
+
+    # La 4e rotation avec grace_period_hours > 0 doit être rejetée en 409 Conflict.
+    blocked_resp = client.post(
+        f"/api/v1/companies/{company.id}/api-keys/{current_id}/rotate",
+        {"grace_period_hours": 24},
+        format="json",
+    )
+    assert blocked_resp.status_code == 409
+    assert blocked_resp["Cache-Control"] == "no-store"
+    assert blocked_resp.json()["code"] == "API_KEY_GRACE_LIMIT_EXCEEDED"
+    assert "raw_key" not in blocked_resp.json()
+
+    # L'environnement live reste indépendant et peut toujours tourner avec période de grâce.
+    live_rot = client.post(
+        f"/api/v1/companies/{company.id}/api-keys/{live_key.id}/rotate",
+        {"grace_period_hours": 24},
+        format="json",
+    )
+    assert live_rot.status_code == 201
+
+    # En revanche, la rotation d'urgence (grace_period_hours=0) en sandbox reste TOUJOURS admise.
+    emergency_resp = client.post(
+        f"/api/v1/companies/{company.id}/api-keys/{current_id}/rotate",
+        {"grace_period_hours": 0},
+        format="json",
+    )
+    assert emergency_resp.status_code == 201
+    k1_v5_id = emergency_resp.json()["id"]
+    assert APIKey.objects.get(pk=current_id).status == APIKeyStatus.REVOKED
+
+    # Si l'une des 3 clés en grâce est révoquée (ou expire), la rotation redevient possible.
+    revoke_api_key(company=company, actor=owner, api_key=k1)
+    with pytest.raises(APIKeyGraceLimitExceededError):
+        # Avec les 2 restantes en grâce, une rotation passe, puis la suivante atteint de nouveau 3.
+        k1_v5 = APIKey.objects.get(pk=k1_v5_id)
+        k1_v6 = rotate_api_key(
+            company=company,
+            actor=owner,
+            api_key=k1_v5,
+            grace_period_hours=24,
+        ).new_key
+        rotate_api_key(
+            company=company,
+            actor=owner,
+            api_key=k1_v6,
+            grace_period_hours=24,
+        )

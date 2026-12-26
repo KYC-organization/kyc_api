@@ -11,6 +11,7 @@ from config.settings.validators import (
     parse_api_key_peppers,
     parse_verification_data_encryption_keys,
     parse_webhook_secret_encryption_keys,
+    validate_positive_int_setting,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -151,6 +152,10 @@ CORS_ALLOW_HEADERS: list[str] = list(
 MFA_ENCRYPTION_KEY: str = env("MFA_ENCRYPTION_KEY", default="")
 API_KEY_PEPPERS: dict[int, str] = parse_api_key_peppers(env.json("API_KEY_PEPPERS", default={}))
 API_KEY_ACTIVE_PEPPER_VERSION: int = env.int("API_KEY_ACTIVE_PEPPER_VERSION", default=1)
+API_KEY_MAX_ACTIVE_PER_ENV: int = validate_positive_int_setting(
+    env.int("API_KEY_MAX_ACTIVE_PER_ENV", default=3),
+    setting_name="API_KEY_MAX_ACTIVE_PER_ENV",
+)
 # Clés Fernet versionnées dédiées au chiffrement au repos de declared_data (rotation sans coupure).
 VERIFICATION_DATA_ENCRYPTION_KEYS: dict[int, str] = parse_verification_data_encryption_keys(
     env.json("VERIFICATION_DATA_ENCRYPTION_KEYS", default={})
