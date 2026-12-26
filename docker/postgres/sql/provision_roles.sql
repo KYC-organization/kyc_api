@@ -138,6 +138,14 @@ BEGIN
             ON TABLE billing_paymentrecord FROM sikaid_app;
         GRANT SELECT, INSERT ON TABLE billing_paymentrecord TO sikaid_app;
     END IF;
+
+    IF to_regclass('public.internal_admin_internalsupportnote') IS NOT NULL THEN
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE internal_admin_internalsupportnote FROM PUBLIC;
+        REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+            ON TABLE internal_admin_internalsupportnote FROM sikaid_app;
+        GRANT SELECT, INSERT ON TABLE internal_admin_internalsupportnote TO sikaid_app;
+    END IF;
 END;
 $$;
 

@@ -85,10 +85,10 @@ def _create_invitation(
 def _assert_seeded_rbac_counts() -> None:
     """Vérifie les effectifs canoniques de PlatformPermission et des Role internes protégés."""
     assert PlatformPermission.objects.filter(scope=RBACScope.TENANT).count() == 20
-    assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 9
-    assert PlatformPermission.objects.count() == 29
+    assert PlatformPermission.objects.filter(scope=RBACScope.INTERNAL).count() == 11
+    assert PlatformPermission.objects.count() == 31
     assert Role.objects.filter(scope=RBACScope.INTERNAL, company__isnull=True).count() == 3
-    assert RolePermission.objects.filter(scope=RBACScope.INTERNAL).count() == 16
+    assert RolePermission.objects.filter(scope=RBACScope.INTERNAL).count() == 21
 
 
 # ---------------------------------------------------------------------------
@@ -636,7 +636,9 @@ def test_seed_rbac_reference_data_is_idempotent_and_matches_catalog() -> None:
             "internal.companies.manage_status",
             "internal.staff.manage",
             "internal.audit.read",
+            "internal.overview.read",
             "internal.support.read",
+            "internal.support.manage",
             "internal.billing.read",
             "internal.billing.manage",
         },
@@ -645,11 +647,14 @@ def test_seed_rbac_reference_data_is_idempotent_and_matches_catalog() -> None:
             "internal.companies.validate_onboarding",
             "internal.companies.approve_production",
             "internal.audit.read",
+            "internal.overview.read",
         },
         "internal_support": {
             "internal.companies.read",
             "internal.audit.read",
+            "internal.overview.read",
             "internal.support.read",
+            "internal.support.manage",
         },
     }
     for role_code, expected_perm_codes in expected_internal_roles.items():

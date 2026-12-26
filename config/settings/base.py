@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.usage",
     "apps.dashboard",
     "apps.billing",
+    "apps.internal_admin",
 ]
 
 MIDDLEWARE = [

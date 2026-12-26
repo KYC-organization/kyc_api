@@ -106,7 +106,13 @@ INTERNAL_PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     ),
     PermissionSpec("internal.staff.manage", "Manage SikaID internal staff roles", "internal"),
     PermissionSpec("internal.audit.read", "Read platform audit logs", "internal"),
+    PermissionSpec("internal.overview.read", "Read platform overview metrics", "internal"),
     PermissionSpec("internal.support.read", "Read support diagnostics", "internal"),
+    PermissionSpec(
+        "internal.support.manage",
+        "Create support notes and replay failed webhook deliveries",
+        "internal",
+    ),
     PermissionSpec(
         "internal.billing.read",
         "Read pricing plans, assignments, invoices, and payments",
@@ -140,16 +146,19 @@ INTERNAL_ROLE_SPECS: tuple[InternalRoleSpec, ...] = (
             "internal.companies.validate_onboarding",
             "internal.companies.approve_production",
             "internal.audit.read",
+            "internal.overview.read",
         ),
     ),
     InternalRoleSpec(
         code="internal_support",
         name="Internal Support",
-        description="Read-only internal support access across companies and audit logs.",
+        description="Internal support diagnostics, internal notes, and failed webhook replay.",
         permission_codes=(
             "internal.companies.read",
             "internal.audit.read",
+            "internal.overview.read",
             "internal.support.read",
+            "internal.support.manage",
         ),
     ),
 )
